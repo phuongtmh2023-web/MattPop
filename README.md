@@ -2,15 +2,13 @@
 
 Game toán học 3D chạy trên trình duyệt, cho người chơi từ 11 tuổi. Mỗi màn là một vấn đề có thật ở trên trời, mặt đường hoặc dưới biển. Người chơi ra quyết định rồi thấy ngay hậu quả, không có ô gõ đáp số.
 
-**Trạng thái: chơi thử được một màn, "Thợ lặn gỡ lưới" (13–14 tuổi, dưới biển).** Tám màn còn lại mới là bản nháp trong `games.js`, đang khóa bằng danh sách `READY` trong `main.js`.
+**Trạng thái: bản thử, có đủ 3 map, mỗi map 12 vòng.** Qua vòng này mới mở vòng sau, đủ 12 vòng mới sang map kế. Nút "Bản thử: mở hết vòng để xem" ở màn hình chính là để duyệt nhanh, sẽ bỏ khi phát hành.
 
-## Chín dạng toán
+## Ba map
 
-| Tuổi | Trên trời | Mặt đường | Dưới biển |
-|---|---|---|---|
-| 11–12 | Pin drone giao thuốc (phần trăm) | Xe cứu thương (quãng đường, vận tốc) | Bể cứu rùa (nồng độ) |
-| 13–14 | Khí cầu phát sóng (Pythagoras) | Vá đường (thể tích, tỉ lệ) | Thợ lặn gỡ lưới (hàm bậc nhất, tối ưu) |
-| 15+ | Thả dù cứu trợ (lượng giác, vectơ) | Tốc độ khi mưa (hàm bậc hai) | Tàu vào cảng (hàm lượng giác) |
+1. **Trên trời, phi công cứu trợ:** lực nâng theo bình phương tốc độ, thăng bằng hai khoang, thả hàng rơi theo quán tính, gió.
+2. **Mặt đất, thợ xây cầu:** mua cáp, tháp, mặt cầu. Cân nặng xe, lực căng dây, lực nâng của gió quyết định cầu đứng hay sập.
+3. **Dưới biển, thợ trục vớt:** định luật Archimedes, khối lượng riêng, khí bị nén ở nước sâu, thăng bằng hai túi khí.
 
 ## Chạy thử trên máy
 
@@ -19,11 +17,11 @@ Cần một máy chủ tĩnh vì game dùng ES module: `npx http-server .`, rồ
 ## Cấu trúc
 
 - `engine.js`: camera, vòng lặp, nhãn, chạm, âm thanh, đo khung hình và tự giảm nét khi máy yếu.
-- `water.js`: mô phỏng mặt nước 60 bước mỗi giây, vật nổi, vân nắng.
-- `physics.js`: sinh vật và robot bơi bằng lực đẩy, lưới dây.
-- `models.js`: đồ chơi 3D và ba cảnh. `games.js`: các màn chơi. `main.js`: giao diện và luồng chơi.
-- `img/`: logo, robot và ba ảnh nền. Thay file cùng tên là đổi được hình.
-- `dev/shot.mjs`: mở game bằng Chromium để chụp hình (cần `playwright-core`). Đặt `window.__manual = 1` trước khi tải để tự bước thời gian.
+- `water.js`: mô phỏng mặt nước 60 bước mỗi giây.
+- `stage.js`: địa hình, sông biển, rừng, gió, robot dùng chung cho ba map.
+- `sky.js`, `land.js`, `sea.js`: ba map. Mảng `LV` ở đầu mỗi tệp mô tả 12 vòng.
+- `models.js`: đồ chơi 3D và cảnh màn hình chính. `main.js`: giao diện, bản đồ vòng, xu, cửa hàng.
+- `img/`: logo, robot và ba ảnh nền. `dev/shot.mjs`: mở game bằng Chromium để chụp hình (cần `playwright-core`).
 
 ## Nguồn
 

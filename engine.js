@@ -52,7 +52,8 @@ export function makeWorld(name, { sun, sunI, sky, ground, skyI, envI }) {
 }
 
 // ---------- camera: đưa vùng chơi vào khoảng trống của màn hình ----------
-const TILT = 0.3;
+// tilt: góc nghiêng của máy quay so với phương thẳng đứng; look: điểm nhìn vào
+E.tilt = 0.3; E.look = [0, 0, 0]; E.camD = 40; E.shake = 0; E.waterY = null; E.undo = null; E.skin = 0xff6a2a;
 let VW = innerWidth, VH = innerHeight;
 export const damp = r => 1 - Math.exp(-r * E.dt);
 function fitCam(w, region, area, k) {
@@ -62,9 +63,10 @@ function fitCam(w, region, area, k) {
   else for (const i in target) w.fit[i] += (target[i] - w.fit[i]) * k;
   const f = w.fit, D = (f.u * E.zoom * H) / 2 / Math.tan((w.cam.fov * Math.PI) / 360);
   w.cam.aspect = W / H;
-  w.cam.position.set(0, D * Math.cos(TILT), D * Math.sin(TILT));
-  w.cam.far = D + 40; w.cam.near = Math.max(1, D - 25);
-  w.cam.lookAt(0, 0, 0);
+  const [x, y, z] = E.look, s = E.shake, q = E.time * 40; E.shake *= Math.exp(-4 * E.dt); E.camD = D;
+  w.cam.position.set(x + Math.sin(q) * s * 0.4, y + D * Math.cos(E.tilt) + Math.cos(q * 1.3) * s * 0.4, z + D * Math.sin(E.tilt));
+  w.cam.far = D + (E.tilt > 0.5 ? 90 : 40); w.cam.near = E.tilt > 0.5 ? D * 0.35 : Math.max(1, D - 25);
+  w.cam.lookAt(x, y, z);
   w.cam.setViewOffset(W, H, W / 2 - f.cx, H / 2 - f.cy, W, H);
   w.cam.updateMatrixWorld();
 }
@@ -188,8 +190,8 @@ function ground(e, w = E.active) {
 let trail = null;
 function touchWater(e, press) {
   const sea = E.worlds.sea;
-  if (E.home) { const b = homeBands()[2]; if (e.clientX < b.x || e.clientY < b.y) { trail = null; return; } } else if (E.active !== sea) return;
-  const p = ground(e, sea); if (!p) return;
+  if (E.home) { const b = homeBands()[2]; if (e.clientX < b.x || e.clientY < b.y) { trail = null; return; } } else if (E.active !== sea && E.waterY === null) return;
+  plane.constant = -(E.home ? 0 : E.waterY ?? 0); const p = ground(e, E.home ? sea : E.active); plane.constant = 0; if (!p) return;
   if (press) { Water.splash(p.x, p.z, 1.0, 0.48); sfx('water'); trail = p; } else if (!trail || trail.distanceTo(p) > 0.45) { if (trail) Water.splash(p.x, p.z, 0.16, 0.32); trail = p; }
 }
 addEventListener('pointerdown', e => { if (e.target === canvas || E.home) touchWater(e, true); }, { passive: true });
@@ -210,6 +212,7 @@ export const nearest = (list, p, r = 1.1) => {
 };
 
 export function clearStage() {
+  E.undo?.(); E.undo = null; E.shake = 0;
   E.tweens.length = 0; E.tickers.length = 0; E.input = null; E.hero = null; held = false;
   for (const l of [...E.labels]) l.remove();
   for (const n in E.worlds) {
@@ -250,6 +253,7 @@ export function sfx(kind) {
     if (kind === 'drop') tone(900, 0, 0.35, 'sine', 0.1, 300);
     if (kind === 'land') { tone(180, 0, 0.16, 'sine', 0.25, 70); tone(780, 0.03, 0.12, 'triangle', 0.08); }
     if (kind === 'water') { tone(420, 0, 0.16, 'sine', 0.07, 980); tone(260, 0.03, 0.22, 'sine', 0.05, 520); }
+    if (kind === 'snap') { tone(1400, 0, 0.12, 'square', 0.1, 120); tone(90, 0.02, 0.5, 'sawtooth', 0.14, 40); }
     if (kind === 'go') { tone(330, 0, 0.14, 'triangle', 0.12); tone(495, 0.1, 0.2, 'triangle', 0.12); }
     if (kind === 'bad') { tone(300, 0, 0.22, 'triangle', 0.14, 210); tone(220, 0.18, 0.3, 'triangle', 0.14, 150); }
     if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.32, 'triangle', 0.13));

@@ -57,7 +57,7 @@ const eye = (p, x, y, z, s) => { ball(p, toy(0xffffff), x, y, z, s); ball(p, toy
 
 // Gộp mọi khối tĩnh của một mô hình thành một lưới duy nhất có màu theo đỉnh: ít lệnh vẽ hơn nhiều nên khung hình đều hơn
 const baked = {}, bakeMat = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.16, envMapIntensity: 0.75 });
-function bake(g, key) {
+export function bake(g, key) {
   const ms = g.children.filter(o => o.isMesh);
   if (!baked[key]) {
     const P = [], N = [], C = [], I = [], v = new T.Vector3(), n = new T.Vector3(), nm = new T.Matrix3();
@@ -72,8 +72,8 @@ function bake(g, key) {
 }
 
 // ---------- phương tiện, con vật ----------
-export function plane() {
-  const g = new T.Group(), w = toy(0xfff6e6), r = toy(0xf2553d), y = toy(0xffc02e);
+export function plane(c = 0xf2553d) {
+  const g = new T.Group(), w = toy(0xfff6e6), r = toy(c), y = toy(0xffc02e);
   ball(g, w, 0, 0, 0, 1.55, 0.42, 0.42); ball(g, r, 1.1, 0, 0, 0.56, 0.37, 0.37);
   ball(g, r, 0.2, 0.12, 0, 0.42, 0.1, 2.15); ball(g, w, 0.24, 0.17, 0, 0.3, 0.09, 1.2);
   for (const s of [-1, 1]) { ball(g, y, 0.2, 0.13, s * 1.9, 0.36, 0.12, 0.28); cyl(g, metal, 0.5, 0.12, s * 0.95, 0.17, 0.55, 0, Math.PI / 2); }
@@ -122,12 +122,13 @@ export function house(c = 0xf2553d, wall = 0xfff1da, s = 1) {
 }
 const greens = [0x3f9b3a, 0x57b045, 0x2f8640, 0x7fbf45];
 const ICO = keep(new T.SphereGeometry(1, 26, 18));
-{ const p = ICO.attributes.position, q = new T.Vector3(); for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); q.multiplyScalar(1 + 0.09 * Math.sin(q.x * 9 + q.y * 5) * Math.cos(q.z * 8)); p.setXYZ(i, q.x, q.y, q.z); } ICO.computeVertexNormals(); }
-export function tree(s = 1, i = 0) {
-  const g = new T.Group(), m = toy(greens[i % 4], { clearcoat: 0.35, roughness: 0.6 }), n = toy(greens[(i + 1) % 4], { clearcoat: 0.35, roughness: 0.6 });
-  cyl(g, matte(0x7b5434), 0, 0.3, 0, 0.12, 0.6);
-  add(g, ICO, m, 0, 0.95, 0, 0.62); add(g, ICO, n, 0.36, 0.78, 0.2, 0.42); add(g, ICO, m, -0.32, 0.75, 0.26, 0.4); add(g, ICO, n, 0.02, 1.32, -0.12, 0.4);
-  g.scale.setScalar(s); g.rotation.y = i * 2.1; return bake(g, 'tr' + (i % 4));
+const ICL = keep(new T.SphereGeometry(1, 11, 8)); // bản ít mặt cho rừng cây ở xa
+for (const G of [ICO, ICL]) { const p = G.attributes.position, q = new T.Vector3(); for (let i = 0; i < p.count; i++) { q.fromBufferAttribute(p, i); q.multiplyScalar(1 + 0.09 * Math.sin(q.x * 9 + q.y * 5) * Math.cos(q.z * 8)); p.setXYZ(i, q.x, q.y, q.z); } G.computeVertexNormals(); }
+export function tree(s = 1, i = 0, far = false) {
+  const I = far ? ICL : ICO, g = new T.Group(), m = toy(greens[i % 4], { clearcoat: 0.35, roughness: 0.6 }), n = toy(greens[(i + 1) % 4], { clearcoat: 0.35, roughness: 0.6 });
+  if (far) box(g, matte(0x7b5434), 0, 0.3, 0, 0.18, 0.6, 0.18, 0.02); else cyl(g, matte(0x7b5434), 0, 0.3, 0, 0.12, 0.6);
+  add(g, I, m, 0, 0.95, 0, 0.62); add(g, I, n, 0.36, 0.78, 0.2, 0.42); add(g, I, m, -0.32, 0.75, 0.26, 0.4); add(g, I, n, 0.02, 1.32, -0.12, 0.4);
+  g.scale.setScalar(s); g.rotation.y = i * 2.1; return bake(g, (far ? 'tf' : 'tr') + (i % 4));
 }
 function wheels(g, L, W, r = 0.24) { for (const a of [-1, 1]) for (const b of [-1, 1]) { cyl(g, matte(0x1b2327), a * L, r, b * W, r, 0.2, Math.PI / 2); cyl(g, metal, a * L, r, b * W, r * 0.5, 0.22, Math.PI / 2); } }
 export function car(c = 0xffc02e) {
