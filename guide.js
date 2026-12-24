@@ -24,13 +24,17 @@ const PAGES = {
     ['bi-1', 'Kéo lùi rồi thả', TOUCH ? 'Đặt ngón tay lên màn hình, kéo lùi như kéo ná rồi thả ra. Kéo càng dài thì bi lăn càng xa. Hất bi ra khỏi vòng phấn là ăn được và được bắn thêm một lần.' : 'Giữ chuột, kéo lùi như kéo ná rồi thả ra. Kéo càng dài thì bi lăn càng xa. Muốn chỉnh kỹ thì dùng <kbd>A</kbd> <kbd>D</kbd> để xoay, <kbd>W</kbd> <kbd>S</kbd> để đổi lực, <kbd>Space</kbd> để búng. Hất bi ra khỏi vòng phấn là ăn được và được bắn thêm một lần.', ''],
     ['bi-2', 'Đếm ô để biết xa bao nhiêu', 'Đếm số ô ngang và số ô dọc tới viên bi, rồi dùng Pythagoras: ngang² + dọc² = xa². Lực búng cũng tính bằng ô, nên phải búng dài hơn quãng đó thì mới đủ sức hất bi văng ra.', ''],
     ['bi-3', 'Bắn dội vỉa hè', 'Bị viên khác chắn đường thì bắn vào vỉa hè. Góc dội ra bằng góc tới, giống tia sáng gặp gương. Vạch vàng cho biết viên bị chạm sẽ chạy về phía nào.', '']],
+  paper: [
+    ['giay-1', 'Canh gió rồi mới phóng', `Áo phơi, lá cờ và khói bếp bay về đâu là gió thổi về đó. <b>Gió xuôi</b> thổi về phía sân đích, chờ nó vừa tới rồi hãy phóng. ${TOUCH ? 'Kéo ngón tay lùi về phía bạn, xoay sang bên để ngắm, thả ra là phóng.' : 'Giữ chuột kéo lùi về phía bạn rồi thả. Hoặc bấm <kbd>A</kbd> <kbd>D</kbd> để ngắm, giữ <kbd>Space</kbd> lấy đà rồi thả.'}`, arrow(60, 300, 60, 238, '#fff', 13) + tag(120, 325, 'áo bay ra trước: gió xuôi')],
+    ['giay-2', 'Vòng vàng là chỗ sẽ rơi', 'Vòng vàng cho biết máy bay sẽ chạm đất ở đâu nếu gió cứ thổi như lúc này. Gió xuôi thì vòng chạy ra xa, gió ngược thì vòng lùi lại. Vòng hóa <b>xanh lá</b> là đang nhắm đúng vào sân.', arrow(410, 230, 370, 178, Y, 12) + tag(450, 250, 'chỗ sẽ rơi', Y, '#3b2400')],
+    ['giay-3', 'Mượn khí nóng để lên cao', `Mái tôn bị nắng hun nóng, không khí trên mái bốc lên thành cột lá xoáy. Bay vào đó là được nâng lên. ${TOUCH ? 'Đặt ngón tay lên màn hình rồi kéo như cần lái: sang bên để rẽ, lên để ngóc mũi, xuống để chúi.' : '<kbd>A</kbd> <kbd>D</kbd> để rẽ, <kbd>W</kbd> ngóc mũi, <kbd>S</kbd> chúi mũi.'} Ngóc mũi quá lâu thì máy bay chậm lại rồi hụt xuống.`, arrow(210, 160, 210, 70, G) + tag(150, 190, 'khí bốc lên')]],
   sea: [
     ['sea-1', 'Nổi và chìm', `Lấy nước vào (<kbd>${k.s}</kbd>) thì tàu nặng hơn lực đẩy Archimedes và chìm. Dùng khí nén đẩy nước ra (<kbd>${k.w}</kbd>) thì tàu nổi. <kbd>${k.a}</kbd> <kbd>${k.d}</kbd> để chạy ngang.`, arrow(240, 200, 240, 110) + key(195, 150, k.w, '#ffb25c') + arrow(410, 130, 410, 220, B) + key(455, 180, k.s, '#a6e3ff')],
     ['sea-2', 'Móc hàng', `Đỗ ngay trên rương rồi bấm <kbd>${TOUCH ? 'nút vàng' : 'E'}</kbd>. Hàng làm tàu nặng thêm, nên phải đẩy bớt nước ra mới nhấc lên được.`, arrow(330, 190, 330, 232, Y, 12) + tag(200, 260, 'rương hàng') + key(440, 210, TOUCH ? 'Móc' : 'E', '#ffd75c')],
     ['sea-3', 'Túi khí', 'Xác tàu quá nặng thì bơm khí vào túi. Mỗi m³ khí đẩy được 1 tấn. Càng lên cao áp suất càng giảm, túi nở to ra và kéo càng mạnh, nhớ hãm lại.', arrow(330, 170, 330, 90, G) + tag(450, 185, 'túi khí nở ra') + tag(330, 285, 'xác tàu')],
     ['sea-4', 'Đưa về tàu mẹ', 'Kéo hàng vào giữa hai vạch vàng dưới tàu mẹ. Tránh đập vào đá, và để ý dòng chảy ở các vòng sau.', tag(150, 300, 'vùng nhận hàng', Y, '#3b2400') + arrow(420, 175, 270, 175, G)]],
 };
-const NAME = { sky: 'Lái khinh khí cầu', land: 'Bắn bi ve', sea: 'Lái tàu ngầm' };
+const NAME = { sky: 'Lái khinh khí cầu', land: 'Bắn bi ve', paper: 'Phóng máy bay giấy', sea: 'Lái tàu ngầm' };
 const dlg = document.createElement('dialog'); dlg.id = 'guide'; dlg.setAttribute('aria-label', 'Hướng dẫn chơi'); document.body.append(dlg);
 let done = null, onTips = () => {}; export const tipsChange = f => (onTips = f);
 dlg.addEventListener('close', () => { E.paused = false; done?.(); done = null; });

@@ -3,18 +3,19 @@ import { E, Water, settle, startLoop, clearStage, resize, render, update, sfx, h
 import { pending, U } from './models.js';
 import { pilot } from './sky.js';
 import { marbles } from './bi.js';
+import { paper } from './giay.js';
 import { salvage } from './sea.js';
 import { paint } from './home.js';
 import { sound } from './audio.js';
 import { guide, tipsChange } from './guide.js';
 
 const $ = s => document.querySelector(s), el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
-const KEY = 'mattpop2', ORDER = ['sky', 'land', 'sea'], GAMES = { sky: pilot, land: marbles, sea: salvage }, WHERE = { sky: 'Trên trời', land: 'Mặt đường', sea: 'Dưới biển' };
+const KEY = 'mattpop2', ORDER = ['sky', 'land', 'sea'], GAMES = { sky: pilot, land: marbles, sea: salvage, paper }, WHERE = { sky: 'Trên trời', land: 'Mặt đường', sea: 'Dưới biển' };
 const save = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w of ORDER) save.stars[w] ||= []; save.seen ||= {}; if (!save.bi) { save.stars.land = []; save.bi = 1; } if (save.mute) E.sound = false; E.tips = !save.noTips;
+save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w in GAMES) save.stars[w] ||= []; save.seen ||= {}; if (!save.bi) { save.stars.land = []; save.bi = 1; } if (save.mute) E.sound = false; E.tips = !save.noTips;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const total = w => save.stars[w].reduce((a, b) => a + (b || 0), 0), passed = w => { let n = 0; while (n < 12 && save.stars[w][n]) n++; return n; };
-const openMap = i => save.free || i === 0 || passed(ORDER[i - 1]) === 12, openLv = (w, l) => !GAMES[w].levels[l]?.soon && (save.free || l <= passed(w));
+const openMap = i => save.free || i === 0 || passed(ORDER[i - 1]) === 12, openLv = (w, l) => !GAMES[w].levels[l]?.soon && (save.free || l <= passed(w)), home0 = w => GAMES[w].host || w; // vòng thử nằm nhờ trong map khác
 const COIN = '<svg class="coinI" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc62b" stroke="#c97900" stroke-width="2"/><path d="M12 6.5l1.7 3.5 3.8.5-2.8 2.6.7 3.8-3.4-1.9-3.4 1.9.7-3.8-2.8-2.6 3.8-.5z" fill="#fff3c4"/></svg>', LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0110 0v2h1.5v10h-13V10zm2.2 0h5.6V8a2.8 2.8 0 00-5.6 0z"/></svg>';
 const starRow = (n, of = 3) => `<span class="stars" role="img" aria-label="${n} trên ${of} sao">${Array.from({ length: of }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < n ? 'on' : ''}"><path d="M12 2.2l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.4-6 3.4 1.3-6.7-5-4.6 6.8-.8z"/></svg>`).join('')}</span>`;
 
@@ -45,10 +46,10 @@ function showMap(w, fresh = -1) {
 function drawMap(w, fresh = -1) {
   $('#shopBtn').innerHTML = `${COIN}<b>${save.coins}</b>`; const box = $('#nodes'), now = passed(w); box.innerHTML = '';
   GAMES[w].levels.forEach((l, i) => { const ok = openLv(w, i), s = save.stars[w][i] || 0, b = el('button', `node${l.boss ? ' boss' : ''}${ok ? '' : ' shut'}${i === now && ok ? ' now' : ''}${i === fresh ? ' fresh' : ''}`, `<i>${ok ? i + 1 : LOCK}</i>${s ? starRow(s) : ''}<span>${l.t.replace('Trùm: ', '')}</span>`); b.type = 'button'; b.setAttribute('aria-label', `Vòng ${i + 1}: ${l.t}${ok ? '' : ', chưa mở'}`); b.onclick = () => { if (!ok) { sfx('bad'); replay(b, 'nope'); return; } sfx('go'); play(w, i); }; box.append(b); });
-  layoutMap();
+  $('#trial').hidden = w !== 'sky'; layoutMap();
 }
 function layoutMap() { // đường mòn uốn lượn qua 12 vòng, tự đổi số cột theo màn hình
-  if ($('#map').hidden) return; const W = innerWidth, H = innerHeight, top = $('#mbar').getBoundingClientRect().bottom + 8, cols = W > H ? 6 : 3, rows = 12 / cols, padX = Math.min(W * 0.1, 110) + (cols === 3 ? 14 : 0), p = [];
+  if ($('#map').hidden) return; const W = innerWidth, H = innerHeight - ($('#trial').hidden ? 0 : 52), top = $('#mbar').getBoundingClientRect().bottom + 8, cols = W > H ? 6 : 3, rows = 12 / cols, padX = Math.min(W * 0.1, 110) + (cols === 3 ? 14 : 0), p = [];
   [...$('#nodes').children].forEach((b, i) => { const r = Math.floor(i / cols), k = i % cols, c = r % 2 ? cols - 1 - k : k, x = padX + ((W - 2 * padX) * c) / (cols - 1), y = top + ((H - top) * (r + 0.42)) / rows + Math.sin(c * 1.7 + r) * Math.min(26, H * 0.03); p.push([x, y]); b.style.left = x + 'px'; b.style.top = y + 'px'; });
   let d = `M${p[0]}`; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [x, y] = p[i], turn = Math.abs(x - a) < 4, m = turn ? (a > W / 2 ? 1 : -1) * Math.min(70, padX * 0.8) : 0; d += turn ? `C${a + m},${b} ${x + m},${y} ${x},${y}` : `C${(a + x) / 2},${b} ${(a + x) / 2},${y} ${x},${y}`; }
   $('#trail').innerHTML = `<path d="${d}"/><path class="done" d="${d}" pathLength="11" style="stroke-dasharray:${Math.min(11, passed(cur.map))} 20"/>`;
@@ -119,8 +120,8 @@ E.onPerf = p => { $('#fps').innerHTML = `<b>${Math.round(p.fps)}</b> hình/giây
 
 // ---------- luồng chơi ----------
 async function play(world, lv) {
-  const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l || l.soon) return showMap(world); sound.scene(world); E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
-  $('#name').textContent = l.t; $('#kind').textContent = `Vòng ${lv + 1}/12 · ${g.name}`;
+  const me = ++session, g = GAMES[world], l = g.levels[lv]; const at = home0(world); if (!l || l.soon) return showMap(at); sound.scene(at); E.home = false; E.active = E.worlds[at]; E.active.fit = null; screen('game');
+  $('#name').textContent = l.t; $('#kind').textContent = g.trial ? 'Vòng chơi thử' : `Vòng ${lv + 1}/12 · ${g.name}`;
   const seen = world === 'land' ? 'land3' : world; // cách chơi map đất đã đổi nên hiện lại hướng dẫn
   if (!save.seen[seen] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[seen] = 1; store(); if (me !== session) return; }
   for (;;) {
@@ -128,20 +129,21 @@ async function play(world, lv) {
     const run = g.run(lv, makeUI(g)); region(); E.snap = true; enter(); const res = await run; if (me !== session) return;
     const old = save.stars[world][lv] || 0, gain = res.stars ? (res.stars > old ? (res.stars - old) * 10 : 2) + (!old && l.boss ? 20 : 0) + (res.stars === 3 && !old ? 5 : 0) + (res.extra || 0) : 0; save.stars[world][lv] = Math.max(old, res.stars); save.coins += gain; store();
     const act = await showResult(g, lv, res, gain); if (me !== session) return; if (act === 'again') continue;
-    if (act === 'map') return showMap(world, old ? -1 : lv + 1); if (lv === 11) return finish(world, me); return play(world, lv + 1);
+    if (act === 'map') return showMap(at, old || g.trial ? -1 : lv + 1); if (lv === 11) return finish(world, me); return play(world, lv + 1);
   }
 }
 function showResult(g, lv, res, gain) {
   return new Promise(ok => {
     sfx(res.stars === 3 ? 'win' : res.stars ? 'land' : 'bad'); hud.hidden = true;
     panel.classList.remove('run'); panel.classList.add('over'); body.innerHTML = ''; body.append(el('div', 'bigstars', starRow(res.stars)), el('h2', '', res.head)); if (gain) body.append(el('p', 'gain', `${COIN} +${gain} xu`)); const d = el('details', 'why', `<summary>Cách tính</summary>${res.why}`); d.open = res.stars < 3 && innerHeight > 700; body.append(d, el('details', 'tip', `<summary>Ngoài đời thì sao?</summary><p>${g.real}</p>`));
-    const row = el('div', 'acts'), mk = (c, t, v) => { const x = el('button', c, t); x.type = 'button'; x.onclick = () => ok(v); row.append(x); }; if (res.stars) { if (g.levels[lv + 1]?.soon) mk('go', 'Đấu ván nữa', 'again'); else mk('go', lv < 11 ? 'Vòng tiếp theo' : 'Hoàn thành map', 'next'); if (res.stars < 3 && !g.levels[lv + 1]?.soon) mk('ghost', 'Chơi lại lấy 3 sao', 'again'); } else mk('go', g.retry || 'Thử lại với số mới', 'again'); mk('ghost', 'Bản đồ', 'map'); body.append(row); panel.scrollTop = 0; region();
+    const row = el('div', 'acts'), mk = (c, t, v) => { const x = el('button', c, t); x.type = 'button'; x.onclick = () => ok(v); row.append(x); }; if (res.stars) { if (g.trial || g.levels[lv + 1]?.soon) mk('go', g.trial ? 'Phóng tiếp' : 'Đấu ván nữa', 'again'); else mk('go', lv < 11 ? 'Vòng tiếp theo' : 'Hoàn thành map', 'next'); if (res.stars < 3 && !g.trial && !g.levels[lv + 1]?.soon) mk('ghost', 'Chơi lại lấy 3 sao', 'again'); } else mk('go', g.retry || 'Thử lại với số mới', 'again'); mk('ghost', 'Bản đồ', 'map'); body.append(row); panel.scrollTop = 0; region();
   });
 }
 function finish(w, me) {
   const i = ORDER.indexOf(w), nx = ORDER[i + 1], ok = passed(w) === 12; cur = { map: w }; body.innerHTML = ''; panel.classList.add('over'); body.append(el('div', 'bigstars', `<span class="sum">${starRow(1, 1)} ${total(w)}/36</span>`), el('h2', '', !ok ? 'Xong vòng cuối! Còn vài vòng trước chưa qua.' : nx ? `Phá đảo map ${i + 1}! Map ${WHERE[nx].toLowerCase()} đã mở.` : 'Bạn đã phá đảo cả ba map của MattPop!'), el('p', 'mission', GAMES[w].real)); const row = el('div', 'acts'), a = el('button', 'go', ok && nx ? 'Sang map ' + WHERE[nx].toLowerCase() : 'Về bản đồ'); a.onclick = () => { sfx('go'); if (ok && nx) showMap(nx); else showMap(w); }; row.append(a); body.append(row); if (me === session) sfx('win');
 }
-for (const b of document.querySelectorAll('.help')) b.onclick = () => { sfx('tap'); guide(E.active.name, 'Đã hiểu'); }; tipsChange(v => { save.noTips = !v; store(); });
+for (const b of document.querySelectorAll('.help')) b.onclick = () => { sfx('tap'); guide(cur?.world || E.active.name, 'Đã hiểu'); }; tipsChange(v => { save.noTips = !v; store(); });
+$('#trial').onclick = () => { sfx('go'); play('paper', 0); };
 $('#back').onclick = () => { sfx('off'); showMap(E.active.name); };
 for (const b of document.querySelectorAll('.mute')) b.onclick = () => { E.sound = !E.sound; save.mute = !E.sound; store(); muteUI(); sfx('tap'); };
 const muteUI = () => document.querySelectorAll('.mute').forEach(b => { b.setAttribute('aria-pressed', !E.sound); b.setAttribute('aria-label', E.sound ? 'Tắt âm thanh' : 'Bật âm thanh'); }); muteUI();

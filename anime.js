@@ -23,6 +23,7 @@ const LOOK = {
     vec3 c=mix(g0,g1,smoothstep(.20,.24,tk+tn)); c=mix(c,g2,smoothstep(.50,.55,tk+tn)); c=mix(c,g3,smoothstep(.90,.95,tk+tn)); outgoingLight=c;`,
   grass: `float a=smoothstep(.22,.30,li),tp=smoothstep(.12,.42,vColor.g); outgoingLight=mix(vec3(.20,.56,.08),vec3(.60,.86,.22),tp)*mix(vec3(.45,.55,.80),vec3(1.),a);`,
 };
+export const inkMax = { value: 0.0085 }; // nét viền dày nhất, đơn vị cảnh; cảnh theo mét cần nét lớn hơn
 const inked = new WeakSet(), made = new WeakMap(), inks = new WeakMap();
 const patch = (src, look) => s => {
   src.onBeforeCompile(s); s.uniforms.wet = wet; s.uniforms.flash = flash;
@@ -37,8 +38,8 @@ function toon(src) {
 function ink(src) {
   const own = src.userData.bend ? src : INK; let m = own === src ? inks.get(src) : ink.all; if (m) return m;
   m = new T.MeshBasicMaterial({ color: INK, side: T.BackSide, toneMapped: false });
-  m.onBeforeCompile = s => { const f = s.fragmentShader; if (own === src) src.onBeforeCompile(s); s.fragmentShader = f; s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-    { vec3 en=normalize(normalMatrix*normal); float w=min(.0021*-mvPosition.z,.0085); mvPosition.xyz+=en*w; gl_Position=projectionMatrix*mvPosition; }`); };
+  m.onBeforeCompile = s => { const f = s.fragmentShader; if (own === src) src.onBeforeCompile(s); s.fragmentShader = f; s.uniforms.inkMax = inkMax; s.vertexShader = 'uniform float inkMax;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    { vec3 en=normalize(normalMatrix*normal); float w=min(.0021*-mvPosition.z,inkMax); mvPosition.xyz+=en*w; gl_Position=projectionMatrix*mvPosition; }`); };
   m.customProgramCacheKey = () => 'muc' + (own === src ? src.customProgramCacheKey() : ''); own === src ? inks.set(src, m) : (ink.all = m); return m;
 }
 export function anime(root) { // đổi mọi vật chưa đổi trong cảnh; gọi mỗi khung hình cũng rất nhẹ
