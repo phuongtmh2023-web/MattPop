@@ -1,6 +1,7 @@
 // Lõi: dựng hình, camera, chuyển động theo thời gian, nhãn, chạm, âm thanh.
 import * as T from './three.module.min.js';
-export { T };
+import * as Water from './water.js';
+export { T, Water };
 
 const canvas = document.getElementById('gl');
 const labelsEl = document.getElementById('labels');
@@ -13,8 +14,8 @@ renderer.autoClear = false;
 
 export const uTime = { value: 0 };
 export const E = {
-  worlds: {}, active: null, home: true, time: 0, input: null, tweens: [], tickers: [], labels: [],
-  area: [13.5, 11], region: null, manual: false, sound: true, root: null,
+  worlds: {}, active: null, home: true, time: 0, dt: 0, zoom: 1, input: null, tweens: [], tickers: [], labels: [],
+  area: [13.5, 11], region: null, manual: !!window.__manual, sound: true, root: null,
 };
 window.__E = E;
 
@@ -47,17 +48,19 @@ export function makeWorld(name, { sun, sunI, sky, ground, skyI, envI }) {
   const decor = new T.Group(), diorama = new T.Group(), root = new T.Group();
   scene.add(decor, diorama, root);
   const cam = new T.PerspectiveCamera(28, 1, 1, 200);
-  return (E.worlds[name] = { name, scene, decor, diorama, root, cam, fit: null, tick: [] });
+  return (E.worlds[name] = { name, scene, decor, diorama, root, cam, sun: l, fit: null, tick: [] });
 }
 
 // ---------- camera: đưa vùng chơi vào khoảng trống của màn hình ----------
 const TILT = 0.3;
+let VW = innerWidth, VH = innerHeight;
+export const damp = r => 1 - Math.exp(-r * E.dt);
 function fitCam(w, region, area, k) {
-  const W = innerWidth, H = innerHeight;
+  const W = VW, H = VH;
   const target = { u: Math.max(area[0] / region.w, area[1] / region.h), cx: region.x + region.w / 2, cy: region.y + region.h / 2 };
   if (!w.fit || k >= 1) w.fit = target;
   else for (const i in target) w.fit[i] += (target[i] - w.fit[i]) * k;
-  const f = w.fit, D = (f.u * H) / 2 / Math.tan((w.cam.fov * Math.PI) / 360);
+  const f = w.fit, D = (f.u * E.zoom * H) / 2 / Math.tan((w.cam.fov * Math.PI) / 360);
   w.cam.aspect = W / H;
   w.cam.position.set(0, D * Math.cos(TILT), D * Math.sin(TILT));
   w.cam.far = D + 40; w.cam.near = Math.max(1, D - 25);
@@ -66,17 +69,17 @@ function fitCam(w, region, area, k) {
   w.cam.updateMatrixWorld();
 }
 
-let ratio = Math.min(devicePixelRatio || 1, 2);
-export function resize() {
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(innerWidth, innerHeight, false);
-}
+// Giới hạn số điểm ảnh để máy màn hình lớn vẫn giữ được 60 khung hình/giây
+let scale = 1;
+const pixelRatio = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt(3.4e6 / (innerWidth * innerHeight))) * scale;
+export function resize() { VW = innerWidth; VH = innerHeight; renderer.setPixelRatio(pixelRatio()); renderer.setSize(VW, VH, false); }
 addEventListener('resize', resize); resize();
 
 export function homeBands() {
-  const W = innerWidth, H = innerHeight, tall = H > W;
+  const W = innerWidth, H = innerHeight, tall = H > W, top = E.head || 0, h = (H - top) / 3;
   return ['sky', 'land', 'sea'].map((n, i) => tall
-    ? { n, x: 0, y: (H * i) / 3, w: W, h: H / 3 } : { n, x: (W * i) / 3, y: 0, w: W / 3, h: H });
+    ? { n, tall, x: 0, y: i ? top + h * i : 0, w: W, h: i ? h : top + h, view: { x: 0, y: top + h * i, w: W, h: h * 0.8 } }
+    : { n, tall, x: (W * i) / 3, y: 0, w: W / 3, h: H, view: { x: (W * i) / 3, y: top, w: W / 3, h: H - top - 110 } });
 }
 
 export function render() {
@@ -85,23 +88,22 @@ export function render() {
     renderer.setScissorTest(true);
     for (const b of homeBands()) {
       const w = E.worlds[b.n];
-      const tall = innerHeight > innerWidth;
-      w.diorama.rotation.y = tall ? 0 : Math.PI / 2;
-      fitCam(w, b, tall ? [8.5, 5.6] : [5.6, 8.5], 1);
+      w.diorama.rotation.y = b.tall ? 0 : Math.PI / 2;
+      fitCam(w, b.view, b.tall ? [8.4, 4.6] : [5.8, 7.6], 1);
       renderer.setScissor(b.x, innerHeight - b.y - b.h, b.w, b.h);
       renderer.render(w.scene, w.cam);
     }
     renderer.setScissorTest(false);
   } else if (E.active) {
     const r = E.region || { x: 0, y: 0, w: innerWidth, h: innerHeight };
-    fitCam(E.active, r, E.area, E.snap ? 1 : 0.12); E.snap = false;
+    fitCam(E.active, r, E.area, E.snap ? 1 : damp(7)); E.snap = false;
     renderer.render(E.active.scene, E.active.cam);
   }
   placeLabels();
 }
 
 export function update(dt) {
-  E.time += dt; uTime.value = E.time;
+  E.dt = dt; E.time += dt; uTime.value = E.time; Water.update(dt);
   for (const n in E.worlds) if (E.home || E.worlds[n] === E.active) for (const f of E.worlds[n].tick) f(E.time, dt);
   for (const f of [...E.tickers]) f(E.time, dt);
   for (const t of [...E.tweens]) {
@@ -112,15 +114,21 @@ export function update(dt) {
   }
 }
 
-let last = 0, slow = 0;
+// Đo khung hình; máy yếu thì giảm dần độ phân giải rồi bóng đổ thay vì để giật
+export const perf = { fps: 0, worst: 0, cpu: 0, level: 0 };
+let last = 0, n = 0, sum = 0, worst = 0, cpu = 0, bad = 0, warm = 0;
+function measure(raw, ms) {
+  n++; sum += raw; cpu += ms; worst = Math.max(worst, raw); if (sum < 1) return;
+  const f = n / sum; Object.assign(perf, { fps: f, worst: worst * 1000, cpu: cpu / n }); n = sum = worst = cpu = 0; E.onPerf?.(perf);
+  if (warm++ < 2) return; bad = f < 52 ? bad + 1 : 0;
+  if (bad < 2 || perf.level > 3) return; bad = 0; perf.level++;
+  if (perf.level === 3) for (const w in E.worlds) { const l = E.worlds[w].sun; l.shadow.mapSize.set(1024, 1024); l.shadow.map?.dispose(); l.shadow.map = null; } else { scale *= 0.8; resize(); }
+}
 function loop(now) {
   requestAnimationFrame(loop);
-  if (E.manual || document.hidden) { last = now; return; }
   const raw = (now - last) / 1000; last = now;
-  // Máy yếu: hạ độ phân giải thay vì để giật
-  if (raw > 0.03 && raw < 0.5) slow++; else slow = Math.max(0, slow - 2);
-  if (slow > 50 && ratio > 0.8) { ratio = Math.max(0.75, ratio * 0.75); slow = 0; resize(); }
-  update(Math.min(raw, 0.05)); render();
+  if (E.manual || document.hidden || raw > 0.5 || raw <= 0) return;
+  const a = performance.now(); update(Math.min(raw, 0.05)); render(); measure(raw, performance.now() - a);
 }
 export const startLoop = () => requestAnimationFrame(loop);
 
@@ -149,7 +157,7 @@ export function follow(o, pts, d, on, e = ease.io) {
     const s = k * L; let i = seg.findIndex(q => s <= q[0] + q[1]); if (i < 0) i = seg.length - 1;
     const u = seg[i][1] ? (s - seg[i][0]) / seg[i][1] : 1, a = pts[i], b = pts[i + 1];
     o.position.x = a[0] + (b[0] - a[0]) * u; o.position.z = a[1] + (b[1] - a[1]) * u;
-    face(o, b[0] - a[0], b[1] - a[1], 0.22); on && on(s, L, i, u);
+    face(o, b[0] - a[0], b[1] - a[1], damp(14)); on && on(s, L, i, u);
   }, e);
 }
 
@@ -165,17 +173,27 @@ function placeLabels() {
   for (const l of E.labels) {
     v.copy(l.at ? l.at.position : l.p); if (l.at) v.add(l.p);
     v.project(E.active.cam);
-    l.el.style.transform = `translate(${((v.x + 1) / 2) * innerWidth}px,${((1 - v.y) / 2) * innerHeight}px) translate(-50%,-50%)`;
+    l.el.style.transform = `translate(${((v.x + 1) / 2) * VW}px,${((1 - v.y) / 2) * VH}px) translate(-50%,-50%)`;
   }
 }
 E.toScreen = (x, z, y = 0) => { v.set(x, y, z).project(E.active.cam); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; };
 
 // ---------- chạm và kéo ----------
 const ray = new T.Raycaster(), plane = new T.Plane(new T.Vector3(0, 1, 0), 0);
-function ground(e) {
-  ray.setFromCamera(new T.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), E.active.cam);
+function ground(e, w = E.active) {
+  ray.setFromCamera(new T.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), w.cam);
   const p = new T.Vector3(); return ray.ray.intersectPlane(plane, p) && p;
 }
+// Chạm hoặc rê trên biển thì mặt nước gợn sóng, ở cả màn hình chính
+let trail = null;
+function touchWater(e, press) {
+  const sea = E.worlds.sea;
+  if (E.home) { const b = homeBands()[2]; if (e.clientX < b.x || e.clientY < b.y) { trail = null; return; } } else if (E.active !== sea) return;
+  const p = ground(e, sea); if (!p) return;
+  if (press) { Water.splash(p.x, p.z, 1.0, 0.48); sfx('water'); trail = p; } else if (!trail || trail.distanceTo(p) > 0.45) { if (trail) Water.splash(p.x, p.z, 0.16, 0.32); trail = p; }
+}
+addEventListener('pointerdown', e => { if (e.target === canvas || E.home) touchWater(e, true); }, { passive: true });
+addEventListener('pointermove', e => { if (e.target === canvas || E.home) touchWater(e, false); }, { passive: true });
 let held = false;
 for (const [ev, fn] of [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up']])
   canvas.addEventListener(ev, e => {
@@ -192,7 +210,7 @@ export const nearest = (list, p, r = 1.1) => {
 };
 
 export function clearStage() {
-  E.tweens.length = 0; E.tickers.length = 0; E.input = null; held = false;
+  E.tweens.length = 0; E.tickers.length = 0; E.input = null; E.hero = null; held = false;
   for (const l of [...E.labels]) l.remove();
   for (const n in E.worlds) {
     const r = E.worlds[n].root;
@@ -231,6 +249,7 @@ export function sfx(kind) {
     if (kind === 'off') tone(520, 0, 0.09, 'triangle', 0.1, 360);
     if (kind === 'drop') tone(900, 0, 0.35, 'sine', 0.1, 300);
     if (kind === 'land') { tone(180, 0, 0.16, 'sine', 0.25, 70); tone(780, 0.03, 0.12, 'triangle', 0.08); }
+    if (kind === 'water') { tone(420, 0, 0.16, 'sine', 0.07, 980); tone(260, 0.03, 0.22, 'sine', 0.05, 520); }
     if (kind === 'go') { tone(330, 0, 0.14, 'triangle', 0.12); tone(495, 0.1, 0.2, 'triangle', 0.12); }
     if (kind === 'bad') { tone(300, 0, 0.22, 'triangle', 0.14, 210); tone(220, 0.18, 0.3, 'triangle', 0.14, 150); }
     if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.32, 'triangle', 0.13));

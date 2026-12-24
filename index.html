@@ -1,1 +1,37 @@
-<!DOCTYPE html><canvas id="gl" style="position:fixed;inset:0;width:100%;height:100%"></canvas><div id="labels"></div><script type="module">import{E,update,render,resize}from'./engine.js';import{pending}from'./models.js';E.manual=true;await Promise.all(pending);window.go=(n,t)=>{update(t);render()};window.ready=1</script>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>MattPop</title>
+<meta name="claude:search" content="MattPop là game toán học 3D bằng tiếng Việt cho người chơi từ 11 tuổi. Người chơi chọn nhóm tuổi rồi giải các tình huống thực tế trên trời, mặt đường và dưới biển, thấy ngay hậu quả của phép tính. Góc nhìn từ trên xuống, ảnh nền thật, đồ chơi 3D bóng và robot người cua.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0a3a44">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&display=swap">
+<link rel="icon" href="./img/robot.webp">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="vig"></div>
+<main id="home" hidden>
+  <div id="worlds"></div>
+  <header id="head">
+    <h1><img src="./img/logo.webp" alt="MattPop" width="851" height="620"></h1>
+    <div id="ages" role="group" aria-label="Chọn nhóm tuổi"></div>
+  </header>
+  <button type="button" class="mute icon"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 8.5q3 3.5 0 7M18.5 6q5 6 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+</main>
+<section id="game" hidden>
+  <div id="bar"><button type="button" id="back" class="icon" aria-label="Về màn hình chính"><svg viewBox="0 0 24 24"><path class="wave" d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl"><b id="name"></b><span id="kind"></span></div><div id="dots" role="img"></div>
+    <button type="button" class="mute icon"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 8.5q3 3.5 0 7M18.5 6q5 6 0 12"/><path class="x" d="M16 9l6 6M22 9l-6 6"/></svg></button></div>
+  <div id="hud" hidden></div><div id="compass" hidden></div>
+  <aside id="panel"><img id="bot" src="./img/robot.webp" alt=""><div id="body" aria-live="polite"></div></aside>
+</section>
+<div id="veil"></div><div id="fps" aria-hidden="true"></div>
+<div id="boot"><img src="./img/logo.webp" alt=""><div class="track"><div id="fill"></div></div><p id="err">Đang chuẩn bị…</p></div>
+<script>addEventListener('error',function(e){var x=document.getElementById('err');if(x&&!window.__ready)x.textContent='Trình duyệt này chưa mở được đồ họa 3D. Hãy cập nhật trình duyệt hoặc bật WebGL.'})</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
