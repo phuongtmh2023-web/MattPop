@@ -6,7 +6,7 @@ Game toán học 3D chạy trên trình duyệt. Mỗi màn là một vấn đ�
 
 ## Ba map
 
-1. **Trên trời, phi công khinh khí cầu:** người chơi tự lái theo thời gian thực. Đốt lửa làm khí nóng và nhẹ hơn nên cầu lên, xả khí thì cầu xuống. Không có tay lái ngang: mỗi tầng cao có gió riêng, muốn tới đảo phải cộng vectơ gió. Ném dây neo (Pythagoras), thả kiện hàng có dù bị gió cuốn, đón khách, tránh mây dông.
+1. **Trên trời, phi công khinh khí cầu:** tự lái theo thời gian thực. W đốt lửa để lên, S xả khí để xuống, A và D bật quạt đẩy trái phải (điện thoại có nút). Quạt yếu hơn gió, nên vẫn phải chọn tầng gió và cộng vectơ. Gió giật từng cơn, mạnh dần theo vòng và theo độ cao; có vòng mưa làm vải ngấm nước, khí nguội nhanh. Ném dây neo (Pythagoras), thả kiện hàng có dù bị gió cuốn, đón khách, tránh mây dông.
 2. **Mặt đất, thợ xây cầu:** mua vật liệu, tự lái cần cẩu lắp nhịp cầu (con lắc, mô men), rồi tự lái xe tải qua cầu. Cân nặng xe, tốc độ, lực căng dây, gió giật quyết định cầu đứng hay sập.
 3. **Dưới biển, thợ trục vớt:** tự lái tàu ngầm: lấy nước vào để chìm, dùng khí nén đẩy nước ra để nổi. Định luật Archimedes, khí bị nén ở nước sâu, túi khí nở ra khi lên cao, dòng chảy, nước mặn.
 
@@ -20,6 +20,7 @@ Cần một máy chủ tĩnh vì game dùng ES module: `npx http-server .`, rồ
 - `water.js`: mô phỏng mặt nước 60 bước mỗi giây.
 - `stage.js`: địa hình, sông biển, rừng, gió, robot dùng chung cho ba map.
 - `drive.js`: buồng lái dùng chung (nút giữ, phím, máy quay).
+- `air.js`: hình gió, mây, mưa, lá bay, ống gió của map trời.
 - `sky.js`, `land.js`, `sea.js`: ba map. Mảng `LV` ở đầu mỗi tệp mô tả 12 vòng.
 - `models.js`: đồ chơi 3D và cảnh màn hình chính. `main.js`: giao diện, bản đồ vòng, xu, cửa hàng.
 - `img/`: logo, robot và ba ảnh nền. `dev/shot.mjs`: mở game bằng Chromium để chụp hình (cần `playwright-core`).

@@ -257,6 +257,7 @@ export function sfx(kind) {
     if (kind === 'water') { tone(420, 0, 0.16, 'sine', 0.07, 980); tone(260, 0.03, 0.22, 'sine', 0.05, 520); }
     if (kind === 'snap') { tone(1400, 0, 0.12, 'square', 0.1, 120); tone(90, 0.02, 0.5, 'sawtooth', 0.14, 40); }
     if (kind === 'go') { tone(330, 0, 0.14, 'triangle', 0.12); tone(495, 0.1, 0.2, 'triangle', 0.12); }
+    if (kind === 'thunder') { tone(70, 0, 1.6, 'sawtooth', 0.1, 30); tone(46, 0.2, 2, 'triangle', 0.16, 28); }
     if (kind === 'horn') { tone(392, 0, 0.35, 'square', 0.05); tone(494, 0, 0.35, 'square', 0.05); }
     if (kind === 'bad') { tone(300, 0, 0.22, 'triangle', 0.14, 210); tone(220, 0.18, 0.3, 'triangle', 0.14, 150); }
     if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.32, 'triangle', 0.13));
@@ -270,4 +271,12 @@ export function burner(on) {
   if (!ac || (!fire && !on)) return;
   if (!fire) { const n = ac.sampleRate * 2, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(); fire = ac.createGain(); s.buffer = buf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 620; fire.gain.value = 0; s.connect(f).connect(fire).connect(ac.destination); s.start(); }
   fire.gain.setTargetAtTime(on && E.sound ? 0.16 : 0, ac.currentTime, 0.06);
+}
+
+// Tiếng nền liên tục (gió, mưa): ồn trắng qua bộ lọc, chỉnh to nhỏ mượt
+const nz = {};
+export function noise(name, g, f = 400, type = 'lowpass') {
+  if (!ac || (!nz[name] && g <= 0)) return; let o = nz[name];
+  if (!o) { const n = ac.sampleRate * 3, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); o = nz[name] = { f: ac.createBiquadFilter(), g: ac.createGain() }; s.buffer = buf; s.loop = true; o.f.type = type; o.g.gain.value = 0; s.connect(o.f).connect(o.g).connect(ac.destination); s.start(); }
+  o.g.gain.setTargetAtTime(E.sound ? g : 0, ac.currentTime, 0.25); o.f.frequency.setTargetAtTime(f, ac.currentTime, 0.25);
 }
