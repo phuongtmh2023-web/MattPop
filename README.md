@@ -1,12 +1,12 @@
 # MattPop
 
-Game toán học 3D chạy trên trình duyệt, cho người chơi từ 11 tuổi. Mỗi màn là một vấn đề có thật ở trên trời, mặt đường hoặc dưới biển. Người chơi ra quyết định rồi thấy ngay hậu quả, không có ô gõ đáp số.
+Game toán học 3D chạy trên trình duyệt. Mỗi màn là một vấn đề có thật ở trên trời, mặt đường hoặc dưới biển. Người chơi ra quyết định rồi thấy ngay hậu quả, không có ô gõ đáp số.
 
 **Trạng thái: bản thử, có đủ 3 map, mỗi map 12 vòng.** Qua vòng này mới mở vòng sau, đủ 12 vòng mới sang map kế. Nút "Bản thử: mở hết vòng để xem" ở màn hình chính là để duyệt nhanh, sẽ bỏ khi phát hành.
 
 ## Ba map
 
-1. **Trên trời, phi công cứu trợ:** lực nâng theo bình phương tốc độ, thăng bằng hai khoang, thả hàng rơi theo quán tính, gió.
+1. **Trên trời, phi công khinh khí cầu:** người chơi tự lái theo thời gian thực. Đốt lửa làm khí nóng và nhẹ hơn nên cầu lên, xả khí thì cầu xuống. Không có tay lái ngang: mỗi tầng cao có gió riêng, muốn tới đảo phải cộng vectơ gió. Ném dây neo (Pythagoras), thả kiện hàng có dù bị gió cuốn, đón khách, tránh mây dông.
 2. **Mặt đất, thợ xây cầu:** mua cáp, tháp, mặt cầu. Cân nặng xe, lực căng dây, lực nâng của gió quyết định cầu đứng hay sập.
 3. **Dưới biển, thợ trục vớt:** định luật Archimedes, khối lượng riêng, khí bị nén ở nước sâu, thăng bằng hai túi khí.
 

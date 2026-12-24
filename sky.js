@@ -1,132 +1,195 @@
-// Map trên trời: phi công cứu trợ. Cất cánh khi lực nâng thắng trọng lượng, giữ thăng bằng quanh cánh, thả hàng rơi theo quán tính.
-import { T, E, Water, wait, label, burst, sfx } from './engine.js';
+// Map trên trời: tự lái khinh khí cầu. Khí nóng loãng hơn khí lạnh nên nâng cầu lên; cầu trôi theo gió, muốn đổi hướng phải lên xuống tìm tầng gió khác.
+// Đơn vị vật lý là mét, giây, kg. Một đơn vị trong cảnh 3D bằng 10 mét. Đông là +x, nam là +z.
+import { T, E, uTime, wait, label, burst, sfx, burner } from './engine.js';
 import * as M from './models.js';
-import { pick, N, why, add, side, terrain, robot, seg, tube, gust, sprayer, winds, RIV, MX, Q, S } from './stage.js';
+import { pick, N, why, add, NS, tube, seg, landMat, MX, Q, S, P3, sm } from './stage.js';
 
-/* mode: load chọn số kiện · speed chọn tốc độ · wing chọn cánh · bal chia hai khoang · drop chọn điểm thả */
+const K = 0.1, VOL = 2800, DRY = 520, COLD = 15, BOX = 80, MAN = 60, FALL = 5; // thể tích m³, vỏ + giỏ + phi công, °C ngoài trời, kg mỗi kiện, kg mỗi khách, m/s dù rơi
+const rho = c => 353 / (c + 273); // khối lượng riêng không khí theo nhiệt độ, kg/m³
+const liftOf = c => (rho(COLD) - rho(c)) * VOL; // sức nâng, kg
+const needT = m => 353 / (rho(COLD) - m / VOL) - 273;
+
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+/* w: gió từng tầng [đông, nam] m/s, tầng dày 60 m · stops: các chặng, legs = [[tầng, số giây], ...] tính từ chặng trước
+   k: dock ghé đảo giao hàng · pick đón khách · drop thả hàng có dù (đảo đích nằm thấp) */
 const LV = [
-  { t: 'Chuyến hàng đầu tiên', mode: 'load', given: 1, msg: 'Làng trên đảo cần càng nhiều hàng càng tốt. Chất tối đa số kiện mà máy bay vẫn cất cánh được.' },
-  { t: 'Thả hàng xuống đảo', mode: 'drop', given: 1, msg: 'Kiện hàng vẫn lao tới trước theo máy bay khi rơi. Phải thả từ trước khi tới đảo bao xa?' },
-  { t: 'Hai khoang hàng', mode: 'bal', msg: 'Khoang trước và khoang sau cách cánh không bằng nhau. Chia kiện sao cho máy bay không chúi, không ngóc.' },
-  { t: 'Trùm: Đường băng nóng', boss: 1, mode: 'load', msg: 'Lần này bạn phải tự tính lực nâng từ tốc độ. Tốc độ gấp đôi thì lực nâng gấp bốn.' },
-  { t: 'Rơi bao lâu?', mode: 'drop', msg: 'Không ai cho sẵn thời gian rơi. Tính nó từ độ cao, rồi tìm chỗ thả.' },
-  { t: 'Kéo ga đúng lúc', mode: 'speed', msg: 'Chậm quá thì rơi xuống vực, nhanh quá thì nổ lốp. Chọn tốc độ cất cánh vừa đủ.' },
-  { t: 'Chia hàng tối đa', mode: 'bal', max: 1, msg: 'Chở càng nhiều càng tốt, nhưng phải vừa đủ nhẹ để bay vừa cân bằng hai khoang.' },
-  { t: 'Trùm: Thả trong gió', boss: 1, mode: 'drop', wind: 1, msg: 'Gió thổi xuôi đẩy kiện hàng bay xa thêm trong suốt lúc rơi. Tính cả hai quãng đường.' },
-  { t: 'Mua cánh mới', mode: 'wing', msg: 'Cánh rộng nâng khỏe hơn nhưng cũng nặng và đắt hơn. Mua cánh nhỏ nhất mà vẫn bay được.' },
-  { t: 'Cất cánh ngược gió', mode: 'speed', wind: 1, msg: 'Gió thổi ngược giúp cánh có thêm tốc độ so với không khí. Bánh xe cần chạy nhanh bao nhiêu?' },
-  { t: 'Chuyến bay ngược gió', mode: 'bal', max: 1, wind: 1, msg: 'Gió ngược làm tăng lực nâng. Tính xem chở thêm được bao nhiêu kiện, rồi chia đều sức nặng.' },
-  { t: 'Trùm: Mắt bão', boss: 1, mode: 'drop', wind: -1, msg: 'Gió ngược vừa làm máy bay chậm lại, vừa thổi kiện hàng lùi về. Thả đúng một lần để mở đường xuống mặt đất.' },
+  { t: 'Bay lên nào', w: [[7, 0]], stops: [{ k: 'dock', legs: [[0, 34]], h: 70 }], gas: 90, msg: 'Giữ nút Đốt lửa để khí trong cầu nóng lên. Khí nóng nhẹ hơn nên cầu bay lên, còn gió đưa bạn sang đảo bên. Tới gần thì ném dây neo.' },
+  { t: 'Hai tầng gió', w: [[8, 0], [0, 7], [-6, -5]], stops: [{ k: 'dock', legs: [[0, 25], [1, 24]], h: 95 }], gas: 90, msg: 'Khinh khí cầu không có tay lái. Tầng thấp gió thổi về một hướng, tầng cao thổi hướng khác. Tính xem ở mỗi tầng bao nhiêu giây.' },
+  { t: 'Thả dù hàng', w: [[8, 0], [0, 6], [-7, -5]], stops: [{ k: 'drop', legs: [[0, 34]], h: 8 }], gas: 90, msg: 'Đảo đích quá thấp và nhỏ để đậu. Kiện hàng có dù rơi 5 m mỗi giây và bị gió cuốn theo. Phải thả sớm bao xa?' },
+  { t: 'Trùm: Hai chuyến một lượt', boss: 1, w: [[8, 0], [0, 7], [-7, -4]], stops: [{ k: 'dock', legs: [[0, 22], [1, 20]], h: 92 }, { k: 'dock', legs: [[2, 24], [1, 14]], h: 100 }], gas: 110, msg: 'Hai đảo đang chờ hàng. Giao xong một kiện là cầu nhẹ đi và tự vọt lên, nhớ xả khí kịp lúc.' },
+  { t: 'Đón khách', w: [[7, 0], [0, 7], [-6, -6]], stops: [{ k: 'pick', n: 3, legs: [[0, 24], [1, 16]], h: 85 }, { k: 'dock', legs: [[1, 9], [0, 22]], h: 40 }], gas: 110, msg: 'Ba vị khách chờ ở đảo bên. Có thêm người, cầu nặng hơn 180 kg nên phải đốt nóng hơn mới bay nổi.' },
+  { t: 'Dây neo ngắn', w: [[8, 0], [0, 7], [-6, -5]], stops: [{ k: 'dock', legs: [[0, 20], [1, 26]], h: 90 }], rope: 30, gas: 90, msg: 'Dây neo chỉ còn 30 m. Khoảng cách ngang và chênh cao tạo thành tam giác vuông, cạnh huyền phải ngắn hơn dây.' },
+  { t: 'Gió chéo', w: [[8, 6], [-8, 6], [0, -9]], stops: [{ k: 'dock', legs: [[0, 26], [1, 14]], h: 95 }, { k: 'drop', legs: [[1, 30], [0, 9]], h: 15 }], gas: 120, msg: 'Gió thổi chéo. Tách mỗi luồng gió thành phần đông tây và phần bắc nam rồi mới cộng lại.' },
+  { t: 'Trùm: Mây dông', boss: 1, w: [[9, 0], [0, 8], [-8, -5]], stops: [{ k: 'pick', n: 2, legs: [[0, 30], [1, 28]], h: 95 }, { k: 'dock', legs: [[2, 26], [1, 10]], h: 90 }], storm: 1, gas: 120, msg: 'Mây dông chặn đường thẳng tới đảo. Bay vòng theo hai cạnh góc vuông, đừng để cầu chạm vào mây đen.' },
+  { t: 'Đi rồi về', w: [[8, 0], [-3, 7], [-6, -6]], stops: [{ k: 'dock', legs: [[0, 30]], h: 45 }, { k: 'pick', n: 2, legs: [[0, 6], [1, 20]], h: 90 }, { k: 'dock', home: 1, h: 30 }], gas: 150, msg: 'Giao hàng, đón khách rồi đưa họ về đúng đảo xuất phát. Ba luồng gió khép lại thành một tam giác.' },
+  { t: 'Hai lần thả dù', w: [[9, 0], [3, 8], [-8, -5]], stops: [{ k: 'drop', legs: [[0, 30]], h: 10 }, { k: 'drop', legs: [[1, 30]], h: 15 }], gas: 110, msg: 'Lần thả thứ hai, kiện hàng rơi xuyên qua hai tầng gió khác nhau. Cộng quãng trôi của từng tầng.' },
+  { t: 'Bình gas cuối', w: [[8, 0], [0, 8], [-7, -5]], stops: [{ k: 'pick', n: 3, legs: [[0, 24], [1, 18]], h: 85 }, { k: 'dock', legs: [[1, 20]], h: 95 }], rope: 40, gas: 48, msg: 'Gas sắp cạn. Khí nguội dần nên càng bay lâu càng tốn. Chọn đường ngắn và đừng đốt thừa.' },
+  { t: 'Trùm: Chuyến bay xuyên bão', boss: 1, w: [[9, 0], [-3, 8], [-7, -5]], stops: [{ k: 'drop', legs: [[0, 30]], h: 12 }, { k: 'pick', n: 3, legs: [[0, 16], [1, 19]], h: 95 }, { k: 'dock', home: 1, h: 30 }], storm: 1, rope: 45, gas: 130, msg: 'Thả thuốc, cứu ba người mắc kẹt rồi về nhà. Tất cả những gì bạn đã học, trong một chuyến bay.' },
 ];
-const CR = 5; // mỗi kiện nặng 5 kN
+const WAY = (x, z) => [x && `${N(Math.abs(x))} ${x > 0 ? 'đông' : 'tây'}`, z && `${N(Math.abs(z))} ${z > 0 ? 'nam' : 'bắc'}`].filter(Boolean).join(', ') || '0';
+
+// ---------- đảo bay ----------
+function island(R, seed, main) {
+  const nu = 56, nv = 26, P = [0, 0, 0], I = [], g = add(new T.Group()), edge = a => 1 + 0.1 * Math.sin(a * 3 + seed) + 0.06 * Math.sin(a * 7 + seed * 2);
+  for (let v = 1; v <= nv; v++) for (let u = 0; u < nu; u++) {
+    const a = (u / nu) * 6.2832, t = v / nv, e = edge(a); let r, y;
+    if (t < 0.4) { r = (t / 0.4) * R * e; y = -0.25 * sm(0.82, 1, t / 0.4) + 0.05 * Math.sin(a * 4 + r * 2) * sm(0.45, 0.8, t / 0.4); } else { const k = (t - 0.4) / 0.6; r = R * e * (1 - k) ** 0.75 * (1 + 0.13 * Math.sin(a * 5 + k * 9 + seed)); y = -0.25 - R * 1.25 * k ** 1.25 - 0.25 * Math.sin(a * 9 + seed) * k * (1 - k) * 3; }
+    P.push(Math.cos(a) * r, y, Math.sin(a) * r);
+  }
+  const at = (v, u) => (v ? 1 + (v - 1) * nu + (u % nu) : 0); for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { if (v) I.push(at(v, u), at(v, u + 1), at(v + 1, u)); I.push(at(v, u + 1), at(v + 1, u + 1), at(v + 1, u)); }
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); geo.setIndex(I); geo.computeVertexNormals();
+  const o = new T.Mesh(geo, landMat()); o.castShadow = o.receiveShadow = true; g.add(o);
+  const put = (m, a, r) => { m.position.set(Math.cos(a) * R * r, 0, Math.sin(a) * R * r); g.add(m); return m; };
+  for (let i = 0; i < 5; i++) put(M.tree(0.42 + ((i * 7 + seed) % 4) * 0.07, i, true), seed + i * 0.62 + 2.6, 0.72 - (i % 2) * 0.14); if (R > 2) { put(M.house(M.PAL[seed % 5], undefined, 0.55), seed + 1.7, 0.6).rotation.y = seed; put(M.rock(0.24, seed), seed + 5.4, 0.8); }
+  g.add(M.disc(0.75, 0xffffff, 0.95, 0.06), M.ring(0.75, 0.15, main ? 0x1fa99a : 0xf2553d, 1, 0.07), M.disc(0.24, main ? 0x1fa99a : 0xf2553d, 1, 0.075)); return g;
+}
+function person(c) { const g = new T.Group(); M.ball(g, M.toy(c), 0, 0.12, 0, 0.075, 0.13, 0.065); M.ball(g, M.toy(0xf3c9a0), 0, 0.29, 0, 0.07); M.ball(g, M.toy(0x3a2a20), 0, 0.325, 0, 0.066, 0.045, 0.066); for (const s of [-1, 1]) M.ball(g, M.toy(c), s * 0.09, 0.2, 0, 0.028, 0.08, 0.028); return M.bake(g, 'man' + c); }
+
+// ---------- khinh khí cầu ----------
+// phi công người cua: mai trên lưng, mắt có cuống, hai càng vịn thành giỏ
+function crab() {
+  const g = new T.Group(), o = M.toy(0xff6a2a), c = M.toy(0xffe3bd), k = M.toy(0x1d2a30);
+  M.ball(g, o, 0, 0.1, 0, 0.085, 0.11, 0.07); M.ball(g, c, 0, 0.09, 0.03, 0.06, 0.08, 0.055); M.ball(g, o, 0, 0.13, -0.05, 0.11, 0.1, 0.05); M.ball(g, o, 0, 0.25, 0, 0.085, 0.065, 0.07);
+  for (const s of [-1, 1]) { M.ball(g, c, s * 0.04, 0.33, 0.02, 0.027); M.ball(g, k, s * 0.04, 0.335, 0.041, 0.014); M.ball(g, o, s * 0.04, 0.295, 0.015, 0.012, 0.03, 0.012); M.ball(g, o, s * 0.12, 0.14, 0.04, 0.03, 0.03, 0.055); M.ball(g, o, s * 0.165, 0.17, 0.1, 0.05, 0.036, 0.055); M.ball(g, c, s * 0.15, 0.185, 0.155, 0.018, 0.016, 0.04); M.ball(g, c, s * 0.19, 0.18, 0.15, 0.022, 0.018, 0.045); }
+  return M.bake(g, 'crab');
+}
+function balloon() {
+  const g = add(new T.Group()), env = new T.Group(), bas = new T.Group(); g.add(env, bas); env.position.y = 0.62; const prof = u => Math.sin(Math.min(1, u * 1.02) * Math.PI) ** 0.62 * (u < 0.45 ? 0.42 + 1.29 * u : 1), n = 12, P = [], C = [], I = [], nu = 120, nv = 40, cs = [new T.Color(E.skin), new T.Color(0xfff6e6), new T.Color(0xffc02e)];
+  for (let v = 0; v <= nv; v++) for (let u = 0; u <= nu; u++) { const t = v / nv, a = (u / nu) * 6.2832, b = Math.abs(Math.sin((a * n) / 2)), r = Math.max(0.17 * (1 - t), prof(t) * 0.86) * (0.94 + 0.06 * b); P.push(Math.cos(a) * r, t * 1.95, Math.sin(a) * r); const k = t > 0.42 && t < 0.56 ? cs[2] : cs[Math.min(n - 1, Math.floor((u / nu) * n)) % 2]; C.push(k.r, k.g, k.b); }
+  for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) { const a = v * (nu + 1) + u, b = a + nu + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(P, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(C, 3)); geo.setIndex(I); geo.computeVertexNormals();
+  const mat = new T.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.3, side: T.DoubleSide, envMapIntensity: 0.8 }), glow = { value: 0 }, sway = { value: new T.Vector2() };
+  mat.onBeforeCompile = s => { s.uniforms.uT = uTime; s.uniforms.glow = glow; s.uniforms.sway = sway; s.vertexShader = 'varying float vH;uniform float uT;uniform vec2 sway;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vH=position.y; float q=smoothstep(0.,1.9,vH); transformed.xz*=1.+.012*sin(vH*7.-uT*3.+position.x*3.); transformed.xz+=sway*q*q*.35;'); s.fragmentShader = 'varying float vH;uniform float glow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.72,.36)*glow*smoothstep(1.7,0.,vH)*1.5;'); };
+  const skin = new T.Mesh(geo, mat); skin.castShadow = true; env.add(skin);
+  const w = M.toy(0xb87a3d, { roughness: 0.7, clearcoat: 0.2 }), d = M.toy(0x7a4a22, { roughness: 0.7, clearcoat: 0.2 }); M.box(bas, w, 0, 0.15, 0, 0.42, 0.28, 0.36, 0.05); for (const y of [0.06, 0.15, 0.24]) M.box(bas, d, 0, y, 0, 0.44, 0.02, 0.38, 0.008); M.box(bas, d, 0, 0.3, 0, 0.46, 0.05, 0.4, 0.02); M.cyl(bas, M.metal, 0, 0.6, 0, 0.055, 0.07); M.bake(bas, 'basket');
+  const ropes = new T.InstancedMesh(tube, M.matte(0x4b3a2a), 4), A = new T.Vector3(), B = new T.Vector3(); for (let i = 0; i < 4; i++) { const x = i & 1 ? 1 : -1, z = i & 2 ? 1 : -1; seg(ropes, i, A.set(x * 0.19, 0.3, z * 0.16), B.set(x * 0.13, 0.68, z * 0.13), 0.007); } bas.add(ropes);
+  const pilot = crab(); pilot.position.set(0.02, 0.26, 0.03); pilot.scale.setScalar(1.15); bas.add(pilot);
+  const fl = new T.Mesh(new T.ConeGeometry(0.075, 0.55, 18, 1, true).translate(0, 0.27, 0), new T.MeshBasicMaterial({ color: 0xffb13d, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false })), fi = new T.Mesh(new T.ConeGeometry(0.035, 0.34, 14).translate(0, 0.17, 0), new T.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); fl.position.y = fi.position.y = 0.63; g.add(fl, fi); const li = new T.PointLight(0xffa040, 0, 4); li.position.y = 0.9; g.add(li);
+  return { g, env, bas, set(burn, t, sx, sz) { const f = burn * (0.8 + 0.25 * Math.sin(t * 47) + 0.15 * Math.sin(t * 91)); fl.scale.set(1 + f * 0.3, Math.max(0.001, f), 1 + f * 0.3); fi.scale.set(1, Math.max(0.001, f), 1); fl.visible = fi.visible = burn > 0.03; glow.value += (burn * 0.75 - glow.value) * 0.12; li.intensity = f * 3; sway.value.set(sx, sz); } };
+}
+
+// ---------- bầu trời, mặt đất xa, biển mây ----------
+function skyDome() {
+  const o = add(new T.Mesh(new T.SphereGeometry(170, 32, 20), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false, vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;void main(){vec3 n=normalize(d);float y=n.y;vec3 c=mix(vec3(.74,.90,.95),vec3(.18,.50,.82),smoothstep(-.02,.6,y));c=mix(c,vec3(.80,.92,.95),smoothstep(.06,-.12,y));float s=max(dot(n,normalize(vec3(-.55,.62,.42))),0.);c+=vec3(1.,.85,.55)*(pow(s,350.)*2.+pow(s,14.)*.22);gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+  }` }))); o.renderOrder = -10; o.frustumCulled = false;
+  const t = new T.TextureLoader().load('./img/sky.jpg'); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.MirroredRepeatWrapping; t.repeat.set(5, 8.9); t.anisotropy = 8;
+  const gr = add(new T.Mesh(new T.PlaneGeometry(400, 400), new T.MeshBasicMaterial({ map: t, color: 0xcfdfe0 }))); gr.rotation.x = -Math.PI / 2; gr.position.y = -34; gr.renderOrder = -6;
+  const cl = add(new T.Mesh(new T.PlaneGeometry(400, 400), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: uTime }, vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}', fragmentShader: 'varying vec3 w;uniform float uT;' + NS + `float f(vec2 p){return ns(p)*.5+ns(p*2.1+3.)*.27+ns(p*4.3+7.)*.15+ns(p*9.)*.08;}void main(){vec2 p=w.xz*.07+vec2(uT*.012,uT*.006);float d=f(p),l=f(p+vec2(-.12,.09));float far=smoothstep(35.,120.,length(w-cameraPosition));float a=smoothstep(.47-.2*far,.68-.1*far,d);vec3 c=mix(vec3(.66,.78,.88),vec3(1.,.99,.96),clamp(.62+(d-l)*3.2,0.,1.));c=mix(c,vec3(.80,.92,.95),smoothstep(70.,150.,length(w-cameraPosition)));gl_FragColor=vec4(c,a*.95);
+  #include <colorspace_fragment>
+  }` }))); cl.rotation.x = -Math.PI / 2; cl.position.y = -9; cl.renderOrder = -5; return o;
+}
+function puffs(list) { // mây bông 3D trôi theo gió của tầng
+  const m = new T.InstancedMesh(new T.SphereGeometry(1, 14, 10), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0x9fb8c4, emissiveIntensity: 0.4 }), list.length * 6); m.frustumCulled = false; add(m);
+  return (t, wind) => { list.forEach((c, i) => { const w = wind(c[1] / K); for (let k = 0; k < 6; k++) { const s = c[3] * (1 - Math.abs(k - 2.5) * 0.17); m.setMatrixAt(i * 6 + k, MX.compose(P3.set(c[0] + w[0] * K * t * 0.35 + (k - 2.5) * c[3] * 0.72, c[1] + Math.sin(k * 2 + i) * 0.2 * c[3], c[2] + w[1] * K * t * 0.35 + Math.cos(k * 3 + i) * 0.4 * c[3]), Q.identity(), S.set(s, s * 0.62, s * 0.8))); } }); m.instanceMatrix.needsUpdate = true; };
+}
 
 export const pilot = {
-  id: 'sky', name: 'Phi công cứu trợ', kind: 'Lực nâng, thăng bằng, rơi tự do', levels: LV,
-  tip: 'Lực nâng tăng theo bình phương tốc độ: nhanh gấp 3 lần thì nâng gấp 9. Máy bay cất cánh khi lực nâng lớn hơn trọng lượng. Thăng bằng khi sức nặng × khoảng cách hai bên bằng nhau. Vật rơi t giây thì xuống được khoảng 5 × t² mét, còn quãng bay ngang là tốc độ × thời gian.',
-  real: 'Phi công thật cũng tính tải, trọng tâm và tốc độ cất cánh trước mỗi chuyến bay, có trừ hao cho trời nóng và đường băng ướt. Màn này coi lực nâng chỉ phụ thuộc tốc độ, diện tích cánh, và bỏ qua lực cản lên kiện hàng.',
-  run(r, ui) { return LV[r].mode === 'drop' ? drop(LV[r], ui) : takeoff(LV[r], ui); },
+  id: 'sky', name: 'Phi công khinh khí cầu', kind: 'Khí nóng, tầng gió, hình học', levels: LV,
+  tip: 'Muốn đi 200 m với gió 8 m/s thì ở trong tầng gió đó 25 giây. Gió chéo thì tách thành phần đông và phần nam. Ném dây khi √(ngang² + chênh cao²) ngắn hơn dây. Hàng có dù rơi 5 m mỗi giây: thả sớm một đoạn bằng tốc độ gió × (độ cao : 5). Cầu phản ứng chậm, nên đốt sớm và xả sớm.',
+  real: 'Phi công khinh khí cầu thật cũng lái đúng như vậy: họ thả bóng thăm dò để biết gió mỗi độ cao, rồi lên xuống tìm tầng gió cần đi. Màn này cho cầu phản ứng nhanh hơn thật vài lần cho đỡ phải chờ và bỏ qua không khí loãng dần khi lên cao.',
+  async run(r, ui) {
+    const L = LV[r], W = E.active, cam = W.cam, hid = W.scene.children.filter(o => (o.isMesh && o.renderOrder === -3) || o === M.clouds), sp = W.sun.position.clone(), fov = cam.fov; hid.forEach(o => (o.visible = false));
+    W.scene.fog = new T.Fog(0xc4e2ea, 45, 170); W.scene.add(W.sun.target); cam.fov = 48;
+    // ---- đề bài: lật gương ngẫu nhiên để mỗi lần chơi một khác ----
+    const mx = pick([1, -1]), mz = pick([1, -1]), sw = pick([0, 1]), tf = v => (sw ? [v[1] * mz, v[0] * mx] : [v[0] * mx, v[1] * mz]), wd = L.w.map(tf), rope = L.rope || 50, H0 = 30;
+    const wind = h => { const n = wd.length - 1, f = Math.max(0, Math.min(n, h / 60)), i = Math.min(n, Math.floor(f)), j = Math.min(n, i + 1), k = n && f > i + 0.9 ? (f - i - 0.9) * 10 : 0; return [wd[i][0] + (wd[j][0] - wd[i][0]) * k, wd[i][1] + (wd[j][1] - wd[i][1]) * k]; };
+    // đảo chắn gió: tới gần đảo thì gió yếu dần, đủ thời gian để ném dây
+    const lee = (w, x, y, z) => { const s = cur(); if (!s || st.ground) return w; const m = s.k === 'drop' ? 0.55 : 0.25, f = m + (1 - m) * sm(30, 115, Math.hypot(x - s.x, z - s.z, y - s.h)); return [w[0] * f, w[1] * f]; };
+    let px = 0, pz = 0; const stops = L.stops.map((s, i) => { const vary = 0.9 + Math.random() * 0.25; if (s.home) { px = pz = 0; } else for (const [l, t] of s.legs) { px += wd[l][0] * t * vary; pz += wd[l][1] * t * vary; } px = Math.round(px / 5) * 5; pz = Math.round(pz / 5) * 5; return { ...s, i, x: px, z: pz, R: s.k === 'drop' ? 22 : 27, name: s.home ? 'Đảo nhà' : s.k === 'pick' ? 'Đảo khách' : s.k === 'drop' ? 'Đảo nhỏ' : 'Đảo ' + 'ABC'[i], done: false }; });
+    const drops = stops.filter(s => s.k === 'drop').length, boxes = stops.filter(s => s.k === 'dock' && !s.home && !stops.some(p => p.k === 'pick' && p.i < s.i)).length;
+    const st = { x: 0, z: 0, y: H0, vx: 0, vz: 0, vy: 0, T: 60, gas: 1, cargo: boxes + drops, men: 0, ropes: 3, packs: drops + 2, lost: 0, stars: 0, i: 0, fly: false, ground: true, over: '', act: 0, time: 0, hook: null, bump: 0 }, ctl = { burn: 0, vent: 0 }; st.T = needT(DRY + st.cargo * BOX) - 6;
+    const mass = () => DRY + st.cargo * BOX + st.men * MAN, cur = () => stops[st.i]; Object.assign(E, { bal: { st, ctl, stops, wd, wind, rope, mass, needT, liftOf, act: () => act() } });
+    // ---- cảnh ----
+    const dome = skyDome(), ils = [{ x: 0, z: 0, h: H0, R: 27, g: island(2.7, 3, true) }, ...stops.filter(s => !s.home).map(s => ({ x: s.x, z: s.z, h: s.h, R: s.R, g: island(s.R * K, s.i * 2 + 6, false), s }))]; ils.forEach(o => o.g.position.set(o.x * K, o.h * K, o.z * K));
+    for (let i = 0; i < 9; i++) { const a = i * 2.4 + 0.6, d = 420 + (i % 3) * 170, g = island(1.4 + (i % 3) * 0.9, i + 2, false); g.position.set(Math.cos(a) * d * K + (px * K) / 2, 1 + (i * 3.7) % 15, Math.sin(a) * d * K + (pz * K) / 2); }
+    const cx = px / 2, cz = pz / 2, puff = puffs(Array.from({ length: 20 }, (_, i) => { const a = i * 2.39, d = 9 + ((i * 7.3) % 46); return [cx * K + Math.cos(a) * d, 1.5 + ((i * 5.1) % 17), cz * K + Math.sin(a) * d, 0.8 + (i % 4) * 0.35]; }));
+    const b = balloon(); const men = stops.map(s => (s.k === 'pick' ? Array.from({ length: s.n }, (_, k) => { const p = add(person(M.PAL[k + 1])); p.position.set(s.x * K + 0.45 + k * 0.28, s.h * K + 0.05, s.z * K + 0.75 - k * 0.12); return p; }) : []));
+    const rings = []; stops.forEach((s, i) => { let x = i ? stops[i - 1].x : 0, z = i ? stops[i - 1].z : 0; for (const [l, t] of s.legs || []) { for (const f of [0.4, 0.75]) { const o = add(new T.Mesh(new T.TorusGeometry(0.62, 0.085, 14, 40), M.toy(0xffc02e, { metalness: 0.35 }))); o.position.set((x + wd[l][0] * t * f) * K, (Math.min(170, l * 60 + 34) + 6) * K, (z + wd[l][1] * t * f) * K); o.castShadow = true; rings.push(o); } x += wd[l][0] * t; z += wd[l][1] * t; } });
+    const storms = L.storm ? stops.filter(s => !s.home && s.legs.length > 1).slice(0, 1).map(s => { const p = s.i ? stops[s.i - 1] : { x: 0, z: 0 }, o = add(M.storm(3)), q = { x: (p.x + s.x) / 2, z: (p.z + s.z) / 2, h: 75, r: 42 }; o.position.set(q.x * K, q.h * K, q.z * K); label('mây dông · bán kính 42 m', q.x * K, q.h * K + 3.3, q.z * K, 'bad'); E.tickers.push(o.userData.tick); return q; }) : [];
+    // vệt gió quanh cầu: mỗi vệt trôi đúng theo gió ở độ cao của nó
+    const NW = 110, COL = [0xffffff, 0xfff0b8, 0xffd2c4].map(c => new T.Color(c)), ws = Array.from({ length: NW }, () => [Math.random() * 44 - 22, Math.random() * 20, Math.random() * 44 - 22, Math.random()]), wm = add(new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false, fog: false }), NW)); wm.frustumCulled = false; const QY = new T.Quaternion(), YA = new T.Vector3(0, 1, 0);
+    // dây neo mềm và kiện hàng có dù
+    const RN = 18, rm = add(new T.InstancedMesh(tube, M.matte(0xf4e3b2), RN)), rp = Array.from({ length: RN + 1 }, () => ({ p: new T.Vector3(), o: new T.Vector3() })); rm.frustumCulled = false; rm.visible = false; const rs = { on: false, t: 0, hit: false, len: 0 };
+    const packs = []; const dropPack = () => { const g = add(new T.Group()), c = M.crate(0xffc02e), u = M.chute(); c.scale.setScalar(0.42); u.scale.setScalar(0.001); u.position.y = 0.16; g.add(c, u); packs.push({ g, u, x: st.x, y: st.y - 1, z: st.z, vx: st.vx, vy: st.vy, vz: st.vz, t: 0, s: cur(), on: true }); };
+    // ---- nút hành động: ném dây hoặc thả hàng ----
+    const say = (t, bad) => { hint.textContent = t; hint.classList.toggle('bad', !!bad); st.sayT = 3.2; };
+    const act = () => {
+      if (!st.fly || st.over || st.act > 0) return; const s = cur(); if (!s) return;
+      if (s.k === 'drop') { if (packs.some(p => p.on)) return; if (st.packs < 1) return; st.packs--; if (st.cargo) st.cargo--; st.act = 0.6; dropPack(); sfx('drop'); return; }
+      if (st.hook || st.ground && Math.hypot(s.x - st.x, s.z - st.z) > s.R) return; if (st.ropes < 1) return; const d = Math.hypot(s.x - st.x, s.z - st.z), dh = st.y - s.h, far = Math.hypot(d, dh); rs.on = true; rs.t = 0; rs.hit = far <= rope && dh > -6; rs.len = Math.min(rope, far + 3); rs.dir = d > 1 ? [(s.x - st.x) / d, (s.z - st.z) / d] : [1, 0]; rs.s = s; rm.visible = true; rp.forEach(q => { q.p.set(st.x * K, st.y * K + 0.1, st.z * K); q.o.copy(q.p); }); st.act = 1; sfx('drop');
+      if (!rs.hit) { st.ropes--; st.lost++; say(dh <= -6 ? 'Dây không ném ngược lên cao được, hãy bay cao hơn đảo.' : `Hụt! Cần ${N(far, 0)} m dây, bạn chỉ có ${rope} m.`, true); if (!st.ropes) setTimeout(() => {}, 0); }
+    };
+    const serve = s => { // tới nơi: giao hàng hoặc đón khách
+      if (s.done) return; s.done = true; st.act = 1.2; sfx('land'); burst(s.x * K, s.h * K + 0.6, s.z * K, 18); if (s.k === 'pick') { men[s.i].forEach((p, k) => { const a = p.position.clone(); E.tweens.push({ t: -k * 0.18, d: 0.7, ease: q => q, done() { p.visible = false; }, fn: q => { q = Math.max(0, q); p.position.set(a.x + (st.x * K - a.x) * q, a.y + Math.sin(q * 3.14) * 0.6 + 0.2 * q, a.z + (st.z * K - a.z) * q); } }); }); st.men += s.n; say(`${s.n} khách lên cầu, nặng thêm ${s.n * MAN} kg. Đốt lửa mạnh hơn nhé!`); } else if (st.men) { say('Khách đã tới nơi an toàn!'); st.men = 0; } else { st.cargo = Math.max(0, st.cargo - 1); const c = add(M.crate(0xffc02e)); c.scale.setScalar(0.42); c.position.set(s.x * K + 0.5, s.h * K + 0.05, s.z * K + 0.4); if (st.i < stops.length - 1) say(`Giao xong, cầu nhẹ đi ${BOX} kg nên sẽ bốc lên!`); }
+      next();
+    };
+    const next = () => { st.i++; if (st.i >= stops.length) st.over = 'win'; };
+    // ---- vật lý bay ----
+    const step = q => {
+      st.time += q; st.act -= q; const s = cur(), burn = ctl.burn && st.gas > 0 ? 1 : 0; if (burn) { st.T += 13 * q; st.gas = Math.max(0, st.gas - q / L.gas); } st.T -= (st.T - COLD) * 0.011 * q; if (ctl.vent) st.T -= 15 * q; st.T = Math.max(COLD, Math.min(125, st.T)); st.burn = burn;
+      const m = mass(), F = (liftOf(st.T) - m) * 9.8, w = lee(wind(st.y), st.x, st.y, st.z), Me = 500 + m; let ax = (w[0] - st.vx) * 0.55, az = (w[1] - st.vz) * 0.55, ay = (F - 26 * st.vy * Math.abs(st.vy) - 170 * st.vy) / Me;
+      if (st.hook) { const h = st.hook, dx = h.x - st.x, dz = h.z - st.z, dy = h.h + 0.3 - st.y; ax = dx * 0.9 - st.vx * 1.9; az = dz * 0.9 - st.vz * 1.9; ay = dy * 0.9 - st.vy * 1.9; if (Math.hypot(dx, dz) < 3 && Math.abs(dy) < 1.2) { st.hook = null; rs.on = false; rm.visible = false; st.ground = true; st.vx = st.vz = st.vy = 0; serve(h); return; } }
+      st.vx += ax * q; st.vz += az * q; st.vy += ay * q; const y0 = st.y;
+      let g = null; for (const o of ils) { const d = Math.hypot(st.x - o.x, st.z - o.z); if (d < o.R) { if (y0 >= o.h - 5) g = o; else if (st.y > o.h - o.R * 1.2 * (1 - d / o.R) - 4 - 8) { const nx = (st.x - o.x) / (d || 1), nz = (st.z - o.z) / (d || 1), vn = st.vx * nx + st.vz * nz; if (vn < 0) { st.vx -= vn * nx * 1.7; st.vz -= vn * nz * 1.7; if (vn < -2.5 && st.time - st.bump > 1.5) { st.bump = st.time; st.lost++; E.shake = 0.3; sfx('bad'); say('Giỏ va vào vách đảo!', true); } } st.x += nx * 8 * q; st.z += nz * 8 * q; } } }
+      st.x += st.vx * q; st.z += st.vz * q; st.y += st.vy * q;
+      if (g && st.y <= g.h && !st.hook) { if (st.vy < -6 && !st.ground) { st.lost++; E.shake = 0.5; sfx('bad'); say('Hạ quá nhanh! Lần sau đốt lửa sớm hơn để hãm lại.', true); } else if (!st.ground) sfx('land'); st.y = g.h; st.vy = Math.max(0, st.vy); st.ground = true; st.vx *= 1 - 6 * q; st.vz *= 1 - 6 * q; if (g.s && g.s === s && s.k !== 'drop' || (s?.home && g === ils[0])) { if (Math.hypot(st.vx, st.vz) < 1.2) serve(s); } } else if (st.y > (g ? g.h + 0.6 : -99)) st.ground = false;
+      for (const o of rings) if (o.visible && Math.hypot(o.position.x - st.x * K, o.position.z - st.z * K) < 1.5 && Math.abs(o.position.y - st.y * K - 1) < 1.9) { o.visible = false; st.stars++; sfx('tap'); burst(o.position.x, o.position.y, o.position.z, 10); }
+      for (const c of storms) if (Math.hypot(st.x - c.x, st.z - c.z) < c.r && Math.abs(st.y + 10 - c.h) < 34) { st.gas = Math.max(0, st.gas - 0.05 * q); st.vx += (Math.random() - 0.5) * 60 * q; st.vy += (Math.random() - 0.5) * 50 * q; E.shake = 0.12; if (!st.inS) { st.inS = 1; st.lost++; sfx('snap'); say('Mây dông! Mất gas và rung lắc, thoát ra mau!', true); } }
+      for (const p of packs) if (p.on) { p.t += q; const w = wind(p.y), o = Math.min(1, Math.max(0, (p.t - 0.35) * 2.2)); p.vx += (w[0] - p.vx) * 2.2 * q; p.vz += (w[1] - p.vz) * 2.2 * q; p.vy += (o < 0.2 ? -9.8 : (-FALL - p.vy) * 5) * q; p.x += p.vx * q; p.y += p.vy * q; p.z += p.vz * q; p.open = o; const d = Math.hypot(p.x - p.s.x, p.z - p.s.z); if (d < p.s.R * 0.96 && p.y <= p.s.h && p.y > p.s.h - 6) { p.on = false; p.y = p.s.h; p.land = d; sfx('land'); burst(p.x * K, p.y * K + 0.3, p.z * K, 14); if (!p.s.done) { p.s.done = true; p.s.miss = d; say(d < 9 ? 'Trúng ngay tâm!' : `Rơi trên đảo, cách tâm ${N(d, 0)} m.`); next(); } } else if (p.y < -60) { p.on = false; p.g.visible = false; st.lost++; const d = N(Math.hypot(p.x - p.s.x, p.z - p.s.z), 0); void d; say(st.packs ? `Kiện hàng trôi khỏi đảo. Còn ${st.packs} kiện.` : 'Hết kiện hàng!', true); if (!st.packs) st.over = 'pack'; } }
+      if (st.y < -45) st.over ||= st.gas <= 0 ? 'gas' : 'low'; if (Math.hypot(st.x - cx, st.z - cz) > 520 + Math.hypot(cx, cz)) st.over ||= 'far'; if (!st.ropes && !st.hook && s && s.k !== 'drop' && !rs.on && st.act <= 0 && !st.warn) { st.warn = 1; say('Hết dây neo. Bạn vẫn có thể đáp thẳng xuống đảo.', true); }
+    };
+    const ropeStep = q => {
+      rs.t += q; const s = rs.s, k = Math.min(1, rs.t / 0.7), end = rp[RN].p, bx = st.x * K, by = st.y * K + 0.12, bz = st.z * K; for (let i = 1; i <= RN; i++) { const a = rp[i]; for (const c of ['x', 'y', 'z']) { const v = (a.p[c] - a.o[c]) * 0.985; a.o[c] = a.p[c]; a.p[c] += v; } a.p.y -= 0.98 * 3 * q * q; } rp[0].p.set(bx, by, bz);
+      if (rs.hit) { end.set(bx + (s.x * K - bx) * k, by + (s.h * K + 0.1 - by) * k + Math.sin(k * 3.14) * 0.6, bz + (s.z * K - bz) * k); if (k >= 1 && !st.hook && !s.done) { st.hook = s; sfx('tap'); } } else if (rs.t < 0.5) end.set(bx + rs.dir[0] * rope * K * 0.75 * rs.t * 2, by + 0.3, bz + rs.dir[1] * rope * K * 0.75 * rs.t * 2); else if (rs.t > 2) { rs.on = false; rm.visible = false; }
+      const l = ((rs.hit ? Math.max(0.2, Math.hypot(end.x - bx, end.y - by, end.z - bz)) : rope * K * 0.8) / RN) * 1.02; for (let it = 0; it < 8; it++) for (let i = 1; i <= RN; i++) { const a = rp[i - 1].p, c = rp[i].p; P3.subVectors(c, a); const d = P3.length() || 1e-6, e = Math.max(0, d - l) / d; const fa = i === 1 ? 0 : 0.5, fc = i === RN && (rs.hit || rs.t < 0.5) ? 0 : 1 - fa; a.addScaledVector(P3, e * fa); c.addScaledVector(P3, -e * fc); }
+    };
+    // ---- máy quay bám theo, kéo để xoay ----
+    const cv = document.getElementById('gl'), vw = { yaw: 0, pit: 0.34, d: 9, drag: null }, aim = new T.Vector3(0, H0 * K + 1, 0); const dn = e => { vw.drag = [e.clientX, e.clientY]; }, mv = e => { if (!vw.drag) return; vw.yaw -= (e.clientX - vw.drag[0]) * 0.006; vw.pit = Math.max(-0.15, Math.min(1.3, vw.pit + (e.clientY - vw.drag[1]) * 0.005)); vw.drag = [e.clientX, e.clientY]; }, up = () => (vw.drag = null), wh = e => (vw.d = Math.max(6, Math.min(18, vw.d + e.deltaY * 0.01)));
+    cv.addEventListener('pointerdown', dn); addEventListener('pointermove', mv); addEventListener('pointerup', up); cv.addEventListener('wheel', wh, { passive: true });
+    E.fly = (c, W, H) => { c.aspect = W / H; c.clearViewOffset(); c.near = 0.3; c.far = 400; const d = vw.d * (W < H ? 1.35 : 1), x = st.x * K, y = st.y * K + 0.95, z = st.z * K; aim.x = x; aim.z = z; aim.y += (y - aim.y) * (1 - Math.exp(-6 * E.dt)); const s = E.shake, q = E.time * 40; E.shake *= Math.exp(-4 * E.dt); const brief = st.fly || W < H ? 0 : 2.6; c.position.set(aim.x + Math.sin(vw.yaw) * Math.cos(vw.pit) * d + Math.sin(q) * s * 0.4, aim.y + Math.sin(vw.pit) * d + Math.cos(q * 1.3) * s * 0.4, aim.z + Math.cos(vw.yaw) * Math.cos(vw.pit) * d); c.lookAt(aim.x + brief * Math.cos(vw.yaw), aim.y + (W < H && !st.fly ? -2.2 : 0.2), aim.z - brief * Math.sin(vw.yaw)); c.updateProjectionMatrix(); c.updateMatrixWorld(); };
+    // ---- đồng hồ và nút lái ----
+    const top = wd.length * 60, fly = document.createElement('div'); fly.id = 'fly'; const arrow = w => `<svg viewBox="-12 -12 24 24" style="transform:rotate(${(Math.atan2(w[1], w[0]) * 180) / Math.PI}deg)"><path d="M-10-2.5H1V-8L11 0 1 8V2.5H-10z"/></svg>`;
+    fly.innerHTML = `<div id="alt">${wd.map((w, i) => `<div class="l${i}" style="bottom:${(i * 100) / wd.length}%;height:${100 / wd.length}%">${arrow(w)}<b>${N(Math.hypot(...w))}</b></div>`).join('')}<i id="tm"></i><i id="bm"></i></div><canvas id="radar" width="320" height="320"></canvas><div id="inst"><div><span>Độ cao</span><b id="iA"></b></div><div><span id="iVn">Đang lên</span><b id="iV"></b></div><div><span>Khí trong cầu</span><b id="iT"></b></div><div class="gas"><span>Gas</span><u><s id="iG"></s></u></div><div class="bal"><span id="iL"></span><u><s id="iB"></s></u></div></div><p id="hint"></p><div id="stick"><button type="button" id="bBurn">Đốt lửa<small class="kb">phím cách</small></button><button type="button" id="bVent">Xả khí<small class="kb">phím S</small></button></div><button type="button" id="bAct"></button>`;
+    document.getElementById('game').append(fly); fly.classList.add('brief'); const $ = i => fly.querySelector('#' + i), hint = $('hint');
+    const hold = (el, k) => { const on = e => { e.preventDefault(); ctl[k] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch {} }, off = () => { ctl[k] = 0; el.classList.remove('on'); }; el.addEventListener('pointerdown', on); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, off); el.addEventListener('contextmenu', e => e.preventDefault()); }; hold($('bBurn'), 'burn'); hold($('bVent'), 'vent'); $('bAct').onclick = () => act();
+    const key = (e, v) => { const k = { ' ': 'burn', w: 'burn', W: 'burn', ArrowUp: 'burn', s: 'vent', S: 'vent', ArrowDown: 'vent' }[e.key]; if (!st.fly) return; if (k) { e.preventDefault(); ctl[k] = v; $(k === 'burn' ? 'bBurn' : 'bVent').classList.toggle('on', !!v); } if (v && !e.repeat && (e.key === 'e' || e.key === 'E' || e.key === 'Enter')) { e.preventDefault(); act(); } }, kd = e => key(e, 1), ku = e => key(e, 0), blur = () => { ctl.burn = ctl.vent = 0; }; addEventListener('keydown', kd); addEventListener('keyup', ku); addEventListener('blur', blur);
+    const span = Math.max(90, ...stops.map(s => Math.max(Math.abs(s.x - cx), Math.abs(s.z - cz)) + 50), Math.max(Math.abs(cx), Math.abs(cz)) + 50), g2 = $('radar').getContext('2d'); let guide = 0;
+    const radar = () => { // bản đồ nhìn từ trên, bắc ở trên, mỗi ô 50 m
+      const c = g2, Z = 160, k = 148 / span, X = x => Z + (x - cx) * k, Y = z => Z + (z - cz) * k; c.clearRect(0, 0, 320, 320); c.strokeStyle = 'rgba(200,255,245,.16)'; c.lineWidth = 1; for (let v = Math.ceil((cx - span) / 50) * 50; v < cx + span; v += 50) { c.beginPath(); c.moveTo(X(v), 0); c.lineTo(X(v), 320); c.stroke(); } for (let v = Math.ceil((cz - span) / 50) * 50; v < cz + span; v += 50) { c.beginPath(); c.moveTo(0, Y(v)); c.lineTo(320, Y(v)); c.stroke(); }
+      for (const s of storms) { c.fillStyle = 'rgba(232,69,47,.4)'; c.beginPath(); c.arc(X(s.x), Y(s.z), s.r * k, 0, 7); c.fill(); } const s = cur(); if (s) { c.setLineDash([5, 6]); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(st.x), Y(st.z)); c.lineTo(X(s.x), Y(st.z)); c.lineTo(X(s.x), Y(s.z)); c.stroke(); c.setLineDash([]); c.font = '700 21px "Baloo 2",sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'center'; const dx = Math.abs(s.x - st.x), dz = Math.abs(s.z - st.z); if (dx > 25) c.fillText(N(dx, 0), (X(st.x) + X(s.x)) / 2, Y(st.z) + (s.z > st.z ? -8 : 22)); if (dz > 25) c.fillText(N(dz, 0), Math.min(292, Math.max(28, X(s.x) + (s.x > st.x ? 26 : -26))), (Y(st.z) + Y(s.z)) / 2 + 6); }
+      const isl = (x, z, col, t) => { c.fillStyle = col; c.beginPath(); c.arc(X(x), Y(z), 9, 0, 7); c.fill(); c.fillStyle = '#06303b'; c.font = '800 14px "Baloo 2",sans-serif'; c.textAlign = 'center'; c.fillText(t, X(x), Y(z) + 5); }; isl(0, 0, '#4be3c5', 'N'); stops.forEach(s => { if (!s.home) isl(s.x, s.z, s.done ? '#6f8f92' : s === cur() ? '#ffc62b' : '#fff', s.i + 1); });
+      const v = [st.vx, st.vz], t = guide > 0 ? 30 : 8; c.strokeStyle = '#ff7a2f'; c.lineWidth = 4; c.beginPath(); c.moveTo(X(st.x), Y(st.z)); c.lineTo(X(st.x + v[0] * t), Y(st.z + v[1] * t)); c.stroke(); c.fillStyle = '#ff7a2f'; c.beginPath(); c.arc(X(st.x), Y(st.z), 7, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.8)'; c.font = '700 16px "Baloo 2",sans-serif'; c.fillText('Bắc', 160, 16);
+    };
+    const tl = label('', 0, 0, 0, 'goal'); tl.clamp = true;
+    // ---- mỗi khung hình ----
+    let acc = 0, ui0 = 0, pa = 0, pb = 0, pva = 0, pvb = 0, bt = 0; const A = new T.Vector3(), B = new T.Vector3();
+    E.tickers.push((t, dt) => {
+      if (st.fly && !st.over) { acc = Math.min(acc + dt, 0.1); while (acc >= 1 / 120) { step(1 / 120); acc -= 1 / 120; if (st.over) break; } } else if (st.over && st.over !== 'win') { st.vy -= 3 * dt; st.y += Math.max(-12, st.vy) * dt; }
+      if (rs.on) ropeStep(Math.min(dt, 1 / 30)); st.sayT = (st.sayT || 0) - dt; guide -= dt; burner(st.fly && st.burn && !st.over);
+      // giỏ đung đưa như con lắc, vỏ cầu ngả theo gió đổi
+      const w = wind(st.y), ex = st.ground ? 0 : (w[0] - st.vx) * 0.05, ez = st.ground ? 0 : (w[1] - st.vz) * 0.05; pva += ((-ex - pa) * 9 - pva * 1.3) * dt; pa += pva * dt; pvb += ((ez - pb) * 9 - pvb * 1.3) * dt; pb += pvb * dt;
+      const X = st.x * K, Y = st.y * K + 0.04, Z = st.z * K; b.g.position.set(X, Y, Z); b.g.rotation.set(pb * 0.7, Math.sin(t * 0.13) * 0.2, pa * 0.7); b.bas.rotation.set(-pb * 0.8, 0, -pa * 0.8); bt += ((st.fly ? st.burn || 0 : Math.sin(t * 1.3) > 0.7 ? 0.7 : 0) - bt) * Math.min(1, dt * 14); b.set(bt, t, ex * 0.8 + Math.sin(t * 1.1) * 0.05, ez * 0.8);
+      W.sun.position.set(X - 9, Y + 17, Z + 8); W.sun.target.position.set(X, Y, Z); W.sun.target.updateMatrixWorld(); dome.position.copy(cam.position); puff(t, wind);
+      ws.forEach((s, i) => { const v = wind(s[1] / K); s[0] += v[0] * K * dt * 1.6; s[2] += v[1] * K * dt * 1.6; for (const [a, c] of [[0, X], [2, Z]]) { if (s[a] - c > 22) s[a] -= 44; if (s[a] - c < -22) s[a] += 44; } const sp = Math.hypot(v[0], v[1]); QY.setFromAxisAngle(YA, -Math.atan2(v[1], v[0])); wm.setMatrixAt(i, MX.compose(P3.set(s[0], s[1], s[2]), QY, S.set(0.5 + sp * 0.12, 0.018, 0.018))); wm.setColorAt(i, COL[Math.min(wd.length - 1, Math.floor(s[1] / K / 60))]); }); wm.instanceMatrix.needsUpdate = wm.instanceColor.needsUpdate = true;
+      if (rs.on) { for (let i = 0; i < RN; i++) seg(rm, i, A.copy(rp[i].p), B.copy(rp[i + 1].p), 0.022); rm.instanceMatrix.needsUpdate = true; }
+      packs.forEach(p => { p.g.position.set(p.x * K, p.y * K + 0.03, p.z * K); if (p.on) { p.u.scale.setScalar(0.001 + 0.42 * (p.open || 0)); p.g.rotation.z = Math.sin(t * 2.4) * 0.12; } else { p.g.rotation.z = 0; p.u.scale.y = Math.max(0.02, p.u.scale.y - dt * 0.8); } }); rings.forEach((o, i) => { o.rotation.y = t * 1.4 + i; }); men.flat().forEach((p, i) => { if (p.visible && !stops.some(s => s.k === 'pick' && s.done && men[s.i].includes(p))) p.position.y = stops.find(s => men[s.i].includes(p)).h * K + 0.05 + Math.abs(Math.sin(t * 5 + i)) * 0.09; });
+      // bảng đồng hồ
+      const s = cur(); if (s) { const d = Math.hypot(s.x - st.x, s.z - st.z), dh = st.y - s.h; tl.el.hidden = false; tl.p.set(s.x * K, s.h * K + (d < 60 ? 1.1 : 2.4), s.z * K); tl.set(`${s.name}: ngang <b>${N(d, 0)} m</b> · ${dh >= 0 ? 'thấp' : 'cao'} hơn <b>${N(Math.abs(dh), 0)} m</b>`); } else tl.el.hidden = true;
+      ui0 -= dt; if (ui0 > 0) return; ui0 = 0.066; const m = mass(), l = liftOf(st.T), pc = h => Math.max(0, Math.min(100, (h / top) * 100)) + '%'; $('bm').style.bottom = pc(st.y); $('tm').style.bottom = s ? pc(s.h) : '-50px'; $('iA').textContent = N(st.y, 0) + ' m'; $('iV').textContent = N(Math.abs(st.vy)) + ' m/s'; $('iVn').textContent = st.vy < -0.05 ? 'Đang xuống' : 'Đang lên'; $('iT').textContent = N(st.T, 0) + ' °C'; $('iG').style.width = st.gas * 100 + '%'; $('iG').className = st.gas < 0.25 ? 'low' : ''; $('iL').textContent = `Nâng ${N(l, 0)} kg · Nặng ${N(m, 0)} kg`; $('iB').style.left = Math.max(3, Math.min(97, 50 + (l - m) * 0.35)) + '%';
+      if (s) $('bAct').innerHTML = s.k === 'drop' ? `Thả hàng<small>còn ${st.packs}<i class="kb"> · phím E</i></small>` : `Ném dây ${rope} m<small>còn ${st.ropes}<i class="kb"> · phím E</i></small>`; hint.style.opacity = st.sayT > 0 ? 1 : 0; radar();
+    });
+    const old = E.undo; E.undo = () => { old?.(); E.fly = null; E.bal = null; hid.forEach(o => (o.visible = true)); W.scene.fog = null; W.sun.position.copy(sp); W.sun.target.position.set(0, 0, 0); W.sun.target.updateMatrixWorld(); cam.fov = fov; fly.remove(); burner(false); document.getElementById('panel').classList.remove('away'); cv.removeEventListener('pointerdown', dn); cv.removeEventListener('wheel', wh); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('keydown', kd); removeEventListener('keyup', ku); removeEventListener('blur', blur); };
+    // ---- vào chuyến bay ----
+    ui.mission(L.msg, [...stops.map((s, i) => { const p = i ? stops[i - 1] : { x: 0, z: 0 }; return [`${i + 1}. ${s.name}${s.k === 'drop' ? ' (thả dù)' : s.k === 'pick' ? ` (đón ${s.n})` : ''}`, `${WAY(s.x - p.x, s.z - p.z)} (m) · cao ${s.h}`]; }), ...wd.map((w, i) => [`Gió ${wd.length > 1 ? `${i * 60}–${i < wd.length - 1 ? i * 60 + 60 : top} m` : 'mọi độ cao'}`, WAY(...w) + ' (m/s)'])]);
+    if (r > 0) ui.tool(() => { guide = 9999; return 'Bản đồ sẽ vẽ trước đường trôi 30 giây tới trong cả chuyến bay này.'; }, 'Dùng la bàn dự báo');
+    await ui.go('Bay thôi!'); document.getElementById('panel').classList.add('away'); fly.classList.remove('brief'); st.fly = true; sfx('go'); say(r === 0 ? `Giữ Đốt lửa ${TOUCH ? '' : '(hoặc phím cách) '}để cầu bay lên.` : 'Giữ Đốt lửa để rời đảo.');
+    while (!st.over) { await wait(0.1); if (r === 0 && st.sayT <= 0) { const s = cur(), d = s && Math.hypot(s.x - st.x, s.z - st.z); if (st.ground) say(`Giữ Đốt lửa ${TOUCH ? '' : '(hoặc phím cách) '}để cầu bay lên.`); else if (d < 60 && st.y > s.h - 4) say('Gần tới rồi! Ném dây neo khi đủ gần.'); else if (st.y > s.h + 35) say(`Hơi cao. Giữ Xả khí ${TOUCH ? '' : '(hoặc phím S) '}để hạ xuống.`); else if (st.y < s.h) say('Phải bay cao hơn đảo đích.'); } }
+    ctl.burn = ctl.vent = 0; await wait(st.over === 'win' ? 1.6 : 1.3); document.getElementById('panel').classList.remove('away'); fly.classList.add('brief');
+    // ---- kết quả ----
+    const li = []; stops.forEach((s, i) => { if (!s.legs) { li.push(`Về đảo nhà: ${WAY(-stops[i - 1].x, -stops[i - 1].z)} (m), ghép các tầng gió để ba đoạn bay khép kín`); return; } const p = i ? stops[i - 1] : { x: 0, z: 0 }, D = [s.x - p.x, s.z - p.z], [a, c] = s.legs.map(l => wd[l[0]]); if (!c) { const v = Math.hypot(...a), d = Math.hypot(...D); li.push(`${s.name}: ${N(d, 0)} m với gió ${N(v)} m/s mất ${N(d, 0)} : ${N(v)} = <b>${N(d / v)} giây</b>`); } else { const det = a[0] * c[1] - a[1] * c[0], t1 = (D[0] * c[1] - D[1] * c[0]) / det, t2 = (a[0] * D[1] - a[1] * D[0]) / det; li.push(`${s.name}: khoảng <b>${N(t1, 0)} giây</b> ở tầng ${s.legs[0][0] + 1} rồi <b>${N(t2, 0)} giây</b> ở tầng ${s.legs[1][0] + 1}${s.k === 'drop' ? ' (tính cả lúc dù đang rơi)' : ''}. Thẳng tới là √(${N(Math.abs(D[0]))}² + ${N(Math.abs(D[1]))}²) = ${N(Math.hypot(...D), 0)} m`); } if (s.k === 'drop') { const l = Math.max(...s.legs.map(q => q[0])), v = Math.hypot(...wd[l]), H = 50 - s.h; if (l === 0) li.push(`Thả từ độ cao 50 m: rơi ${H} : 5 = ${N(H / 5)} giây, trôi ${N(v)} × ${N(H / 5)} = <b>${N((v * H) / 5, 0)} m</b>, nên phải thả sớm từng ấy`); else li.push(`Rơi từ ${l * 60 + 30} m qua hai tầng gió: tính quãng trôi từng tầng (tốc độ gió × số mét tầng đó : 5) rồi cộng lại`); } });
+    li.push(`Cầu nặng ${N(mass(), 0)} kg thì khí phải nóng khoảng ${N(needT(mass()), 0)} °C mới lơ lửng`);
+    const miss = Math.max(0, ...stops.map(s => s.miss || 0)), g = st.gas; if (st.over !== 'win') return { stars: 0, head: { gas: 'Hết gas giữa trời, khí nguội dần và cầu chìm xuống biển mây.', low: 'Cầu xuống quá thấp, chìm vào biển mây. Đốt lửa sớm hơn, vì cầu phản ứng chậm.', far: 'Gió cuốn bạn ra khỏi bản đồ. Đổi tầng gió sớm hơn nhé.', pack: 'Hết kiện hàng mà chưa trúng đảo.' }[st.over], why: why(...li) };
+    const n = st.lost + (g < 0.15 ? 1 : 0) + (miss > 16 ? 1 : 0), stars = n === 0 ? 3 : n <= 2 ? 2 : 1; return { stars, extra: st.stars, head: stars === 3 ? `Bay hoàn hảo! Còn ${N(g * 100, 0)}% gas${st.stars ? `, nhặt ${st.stars} vòng vàng` : ''}.` : st.lost ? `Tới nơi, nhưng có ${st.lost} lần hụt hoặc va chạm.` : miss > 16 ? `Hoàn thành, nhưng hàng rơi cách tâm ${N(miss, 0)} m.` : `Tới nơi, nhưng chỉ còn ${N(g * 100, 0)}% gas.`, why: why(...li) };
+  },
 };
-
-function puffs(y0, y1, n = 9) { // mây trôi chậm phía sau
-  const m = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.92, emissive: 0x9fb8c4, emissiveIntensity: 0.35 });
-  for (let i = 0; i < n; i++) { const g = add(new T.Group()); for (let k = 0; k < 6; k++) { const o = new T.Mesh(M.ICO, m); o.position.set((k - 2.5) * 0.75, Math.sin(k * 2 + i) * 0.22, Math.cos(k * 3) * 0.4); o.scale.set(0.95 - Math.abs(k - 2.5) * 0.17, 0.6 - Math.abs(k - 2.5) * 0.11, 0.7); g.add(o); } const x0 = i * 4.1 - 16, y = y0 + ((i * 0.37) % 1) * (y1 - y0), v = 0.12 + (i % 3) * 0.06; g.position.set(0, y, -7 - (i % 4) * 2.5); g.scale.setScalar(0.8 + (i % 3) * 0.3); E.tickers.push(t => (g.position.x = ((x0 + t * v + 18) % 38) - 18)); }
-}
-function base(tilt, look, area, kind) { side(tilt, look, [0xaadcf0, 10, 70]).forEach(o => (o.visible = false)); const c = E.active.scene.children.includes(M.clouds) && M.clouds; if (c) { c.visible = false; const u = E.undo; E.undo = () => { u(); c.visible = true; }; } E.area = area; terrain(kind); gust.value = 0; }
-
-// ===================== CẤT CÁNH =====================
-async function takeoff(L, ui) {
-  base(1.2, [0, 1.7, 0], [18.8, 11.6], 'cliff'); puffs(2.5, 6.5);
-  // ---- đề bài: lực nâng = k × (tốc độ : 10)² ----
-  const w = L.wind ? pick([5, 10]) : 0, d = pick([[2, 3], [3, 2], [2, 4], [4, 2], [3, 4], [4, 3]]); let v = pick([30, 40, 50]), k = pick([10, 12, 15]), empty, sol, vmin, vmax, per, vel = pick([40, 50]);
-  const st = { n: 1, a: 1, b: 1, v: 30, s: 20 }, air = () => v + w, liftOf = u => k * (u / 10) ** 2; let W, facts, lift;
-  const g = (a, b) => (b ? g(b, a % b) : a), q = g(d[0], d[1]), ra = d[1] / q, rb = d[0] / q; // tỉ lệ kiện trước : sau
-  if (L.mode === 'load') { const n = pick([7, 8, 9, 10, 11, 12]); lift = liftOf(v); while (lift < n * CR + 40) { v += 10; lift = liftOf(v); } empty = lift - n * CR - pick([1, 2, 3]); sol = n; facts = [['Máy bay rỗng', N(empty) + ' kN'], ['Mỗi kiện hàng', CR + ' kN'], ...(L.given ? [['Lực nâng khi cất cánh', N(lift) + ' kN']] : [['Ở 10 m/s, cánh nâng', k + ' kN'], ['Tốc độ cất cánh', v + ' m/s']])]; }
-  if (L.mode === 'bal') { const m = pick(ra + rb > 5 ? [1, 2] : ra + rb > 3 ? [2, 3] : [3, 4]); sol = [ra * m, rb * m]; const n = sol[0] + sol[1]; lift = liftOf(air()); while (lift < n * CR + 40) { v += 10; lift = liftOf(air()); } empty = L.max ? Math.round((lift - n * CR - 2) * 10) / 10 : Math.min(120, Math.round(lift * 0.5)); facts = [...(L.max ? [['Máy bay rỗng', N(empty) + ' kN'], ['Mỗi kiện hàng', CR + ' kN'], ['Ở 10 m/s, cánh nâng', k + ' kN'], ['Tốc độ cất cánh', v + ' m/s'], ...(w ? [['Gió ngược', w + ' m/s']] : [])] : [['Tổng số kiện phải chở', n]]), ['Khoang trước cách cánh', d[0] + ' m'], ['Khoang sau cách cánh', d[1] + ' m']]; }
-  if (L.mode === 'speed') { const u = pick([40, 50, 60]) + w * 0; vmin = u - w; const n = pick([6, 8, 10]); W = liftOf(u) - 1; empty = W - n * CR; st.n = n; vmax = vmin + pick([14, 16, 18]); sol = vmin; facts = [['Máy bay và hàng', N(W) + ' kN'], ['Ở 10 m/s, cánh nâng', k + ' kN'], ...(w ? [['Gió ngược', w + ' m/s']] : []), ['Lốp chịu tối đa', vmax + ' m/s']]; }
-  if (L.mode === 'wing') { per = pick([0.4, 0.5, 0.6]); const s = pick([24, 28, 32, 36, 40]); const each = per * (vel / 10) ** 2; empty = Math.round((s * (each - 0.5) - 1.5) * 10) / 10; v = vel; sol = s; st.n = 6; facts = [['Thân máy bay và hàng', N(empty) + ' kN'], ['Mỗi m² cánh nặng', '0,5 kN'], ['Ở 10 m/s, 1 m² nâng', N(per) + ' kN'], ['Tốc độ cất cánh', vel + ' m/s'], ['Giá cánh', '3 triệu/m²']]; }
-  E.sol = sol;
-  const calc = () => { const crates = L.mode === 'bal' ? st.a + st.b : st.n; const Wt = L.mode === 'speed' ? W : L.mode === 'wing' ? empty + 0.5 * st.s : empty + crates * CR; const Lf = L.mode === 'speed' ? liftOf(st.v + w) : L.mode === 'wing' ? per * st.s * (vel / 10) ** 2 : liftOf(air()); return { W: Wt, L: Lf, off: L.mode === 'bal' ? (st.a * d[0] - st.b * d[1]) / Math.max(1, crates) : 0 }; };
-  // ---- cảnh ----
-  const rw = add(M.road(26, 2.6)); rw.position.set(-8.4, 0.05, 0); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const b = add(M.buoy(0xffc02e)); b.scale.setScalar(0.45); b.position.set(4.2 - i * 1.7, 0.06, s * 1.62); }
-  const spray = sprayer(); winds(-1, 6, -1); gust.value = w ? 0.45 : 0.04; const bot = robot(2.6, 0.05, -2.6, 2.2);
-  const ho = add(M.house(0x5a8bff, undefined, 1.5)); ho.position.set(-7.4, 0, -3.6); const pole = add(new T.Group()); M.cyl(pole, M.metal, 0, 0.8, 0, 0.04, 1.6); const sock = new T.Mesh(new T.ConeGeometry(0.2, 0.9, 16, 1, true), M.toy(0xff7a2f, { side: T.DoubleSide })); pole.add(sock); pole.position.set(0.4, 0, -2.5); E.tickers.push(t => { const a = Math.PI / 2 - (1 - Math.min(1, 0.25 + gust.value * 1.6)) * 1.1 + Math.sin(t * 6) * 0.05; sock.rotation.z = a; sock.position.set(-Math.sin(a) * 0.45, 1.55 + Math.cos(a) * 0.0 - (1 - Math.sin(a)) * 0.45, 0); });
-  const pl = add(new T.Group()), body = M.plane(E.skin); pl.add(body); pl.scale.setScalar(0.92); const wheels = [[0.95, 0], [-0.25, 0.42], [-0.25, -0.42]].map(([x, z]) => { const p = new T.Group(); p.position.set(x, -0.62, z); pl.add(p); M.cyl(p, M.matte(0x1b2327), 0, 0, 0, 0.17, 0.13, Math.PI / 2); M.box(pl, M.metal, x, -0.42, z, 0.06, 0.36, 0.06, 0.02); return p; }); void wheels;
-  const X0 = -5.6, GY = 0.05 + 0.79 * 0.92, s = { x: X0, y: GY, vx: 0, vy: 0, a: 0, w: 0, go: false, spin: 5, sp: 0, wet: false, burst: 0, air: false };
-  E.tickers.push((t, dt) => { // quạt nhanh dần, thân rung nhẹ, giảm xóc
-    s.spin += ((s.go && !s.wet ? 1 : 0.25) - s.sp) * 0; s.sp += ((s.go && !s.burst && !s.wet ? 1 : 0.16) - s.sp) * dt * 1.6; s.ph = (s.ph || 0) + dt * s.sp; body.userData.tick(s.ph);
-    pl.position.set(s.x, s.y + (s.air ? 0 : Math.sin(t * 31) * 0.012 * (s.sp + s.vx * 0.3)), 0); pl.rotation.set(s.air ? Math.sin(t * 1.7) * 0.05 : 0, 0, s.a);
-  });
-  // thùng hàng: xếp cạnh máy bay, số lượng đổi theo lựa chọn
-  const pool = Array.from({ length: 24 }, (_, i) => { const c = add(M.crate(M.PAL[i % 5])); c.scale.setScalar(0.62); c.visible = false; c.userData.y = 0; return c; });
-  const layout = () => { let i = 0; const stack = (n, x) => { for (let j = 0; j < n && i < 24; j++, i++) { const c = pool[i]; if (!c.visible) c.userData.y = 1.6; c.visible = !s.go; c.position.x = x + (j % 3) * 0.44 - 0.44; c.position.z = 2.35; c.userData.h = 0.05 + Math.floor(j / 3) * 0.38; } }; if (L.mode === 'bal') { stack(st.a, X0 + 1.35); stack(st.b, X0 - 1.35); } else stack(Math.max(0, st.n), X0); for (; i < 24; i++) pool[i].visible = false; };
-  E.tickers.push((t, dt) => pool.forEach(c => { c.userData.y *= Math.exp(-9 * dt); c.position.y = (c.userData.h || 0) + c.userData.y; }));
-  if (L.mode === 'bal') { const A = label('', X0 + 1.35, -0.45, 2.6, 'goal'), B = label('', X0 - 1.35, -0.45, 2.6, 'goal'); E.tickers.push(() => { A.set(`trước ${st.a}`); B.set(`sau ${st.b}`); A.el.hidden = B.el.hidden = s.go; }); }
-  let step = null; const phys = q => {
-    if (!s.go) return; const c = calc(), over = (L.mode === 'speed' && st.v > vmax), vt = 4.6;
-    if (s.burst) { s.vx *= 1 - 1.6 * q; s.a += (0.02 - s.a) * 3 * q; s.x += s.vx * q; if (s.x > 4.9) { s.vy -= 8 * q; s.y += s.vy * q; } if (s.y < RIV) splashIn(); return; }
-    if (s.wet) { s.vy += ((RIV + 0.05 - s.y) * 12 - s.vy * 2.4) * q; s.vx *= 1 - 1.6 * q; s.y += s.vy * q; s.x += s.vx * q; s.a += (-0.12 - s.a) * 2 * q; return; }
-    if (!s.air) { s.vx = Math.min(vt, s.vx + 2.5 * q); if (over && s.x > 1.2) { s.burst = 1; sfx('snap'); E.shake = 0.4; burst(s.x, 0.3, 0.5, 18); return; } if (s.x > 2.6 && c.L >= c.W) { s.air = true; s.vy = 0.25; } else if (s.x > 5.2) { s.air = true; s.vy = 0; } }
-    else { const ok = c.L >= c.W, m = c.off; // mô men lệch làm ngóc hoặc chúi, ngóc quá thì mất lực nâng
-      const want = ok ? 0.17 - m * 0.55 : -0.5; s.w += ((want - s.a) * 7 - s.w * 3.4) * q; s.a += s.w * q; const stall = Math.abs(s.a) > 0.62 ? 0 : 1, up = ok ? (c.L / c.W - 1) * 5 + 0.75 + s.a * 4.5 - s.vy * 0.9 : (c.L / c.W - 1) * 8 - 1.2; s.vy += (stall ? up : -5) * q; s.vx += (stall ? 0.35 : -1) * q; if (!stall) s.w -= 1.8 * q * Math.sign(1); }
-    s.x += s.vx * q; s.y += s.air ? s.vy * q : 0; if (s.air && s.x < 4.6 && s.y < GY) { s.y = GY; s.vy = Math.max(0, s.vy); } if (s.y < RIV + 0.1) splashIn();
-  };
-  const splashIn = () => { if (s.wet) return; s.wet = true; s.burst = 0; Water.splash(s.x, 0, 2.6, 1.2); spray(s.x, 0, 46); sfx('water'); E.shake = 0.5; };
-  let acc = 0; step = (t, dt) => { acc = Math.min(acc + dt, 0.05); while (acc >= 1 / 120) { phys(1 / 120); acc -= 1 / 120; } }; E.tickers.push(step);
-  const fl = label('', 0, 0, 0, ''), fw = label('', 0, 0, 0, 'bad'); E.tickers.push(() => { fl.el.hidden = fw.el.hidden = !s.go || s.wet || s.x > 9; const c = calc(); fl.p.set(s.x, s.y + 1.25, 0); fl.set(`nâng ${N(c.L * Math.min(1, (s.vx / 4.6) ** 2), 0)} kN`); fw.p.set(s.x, s.y - 1.15, 0); fw.set(`nặng ${N(c.W, 0)} kN`); });
-  // ---- bảng điều khiển ----
-  ui.mission(L.msg, facts);
-  if (L.mode === 'load') ui.slider({ label: 'Số kiện hàng', min: 0, max: 20, step: 1, val: 1, fmt: v => `${v} <small>kiện</small>`, on: v => { st.n = v; layout(); } });
-  if (L.mode === 'bal') [['a', 'Trước'], ['b', 'Sau']].forEach(([key, t]) => ui.slider({ label: t, mini: true, min: 0, max: 12, step: 1, val: 1, fmt: v => `${v} kiện`, on: v => { st[key] = v; layout(); } }));
-  if (L.mode === 'speed') { ui.slider({ label: 'Tốc độ cất cánh', min: 20, max: 80, step: 1, val: 25, fmt: v => `${v} <small>m/s</small>`, on: v => { st.v = v; } }); layout(); }
-  if (L.mode === 'wing') { ui.slider({ label: 'Diện tích cánh', min: 10, max: 60, step: 1, val: 16, fmt: v => `${v} <small>m² · ${v * 3} triệu</small>`, on: v => { st.s = v; body.children[2] && (body.wingS = v); } }); layout(); }
-  ui.tool(() => { const c = calc(); return (c.L >= c.W ? `Lực nâng hơn trọng lượng ${N(c.L - c.W)} kN.` : `Lực nâng còn thiếu ${N(c.W - c.L)} kN.`) + (L.mode === 'bal' && Math.abs(c.off) > 0.01 ? ` Máy bay đang nặng ${c.off > 0 ? 'đầu' : 'đuôi'}.` : ''); });
-  await ui.go('Cất cánh'); s.go = true; layout(); sfx('go');
-  const t0 = E.time; while (E.time - t0 < 14) { await wait(0.1); ui.hud(`Tốc độ <b>${N(((s.vx / 4.6) * (L.mode === 'speed' ? st.v : v)), 0)} m/s</b>`); if (s.wet) { await wait(1.8); break; } if (s.x > 10.5 || s.y > 9) break; if (s.burst && s.vx < 0.3) { await wait(0.6); break; } }
-  // ---- kết quả ----
-  const c = calc(), n = L.mode === 'bal' ? st.a + st.b : st.n, li = []; let res;
-  if (L.mode === 'load' || L.mode === 'bal' && L.max) { const u = air(); if (!L.given) li.push(`${w ? `Tốc độ so với không khí: ${v} + ${w} = ${u} m/s. ` : ''}Lực nâng: ${k} × (${u} : 10)² = <b>${N(lift)} kN</b>`); const m = L.mode === 'load' ? sol : sol[0] + sol[1]; li.push(`Còn cho hàng: ${N(lift)} − ${N(empty)} = ${N(lift - empty)} kN, tức ${m} kiện`); }
-  if (L.mode === 'bal') li.push(`Thăng bằng: kiện trước × ${d[0]} = kiện sau × ${d[1]}. Vậy ${sol[0]} trước, ${sol[1]} sau: ${sol[0]} × ${d[0]} = ${sol[1]} × ${d[1]}`, `Bạn xếp ${st.a} × ${d[0]} = ${st.a * d[0]} và ${st.b} × ${d[1]} = ${st.b * d[1]}`);
-  if (L.mode === 'load') li.push(`Bạn chở ${n} kiện: nặng ${N(c.W)} kN`);
-  if (L.mode === 'speed') { const u = vmin + w; li.push(`Cần ${k} × (v : 10)² ≥ ${N(W)}, nên (v : 10)² ≥ ${N(W / k, 2)}`, `Căn bậc hai: v : 10 ≈ ${N(Math.sqrt(W / k), 2)}, tức khoảng ${u} m/s so với không khí${w ? `. Trừ gió ngược ${w}: bánh xe cần ${vmin} m/s` : ''}`, `Bạn chọn ${st.v} m/s: lực nâng ${N(c.L, 0)} kN`); }
-  if (L.mode === 'wing') { const e = per * (vel / 10) ** 2; li.push(`1 m² cánh nâng: ${N(per)} × ${(vel / 10) ** 2} = ${N(e)} kN, trừ chính nó 0,5 kN, còn ${N(e - 0.5)} kN`, `Cần ${N(empty)} : ${N(e - 0.5)} = ${N(empty / (e - 0.5), 2)}, tức ${sol} m²`, `Bạn mua ${st.s} m²`); }
-  const T0 = L.mode === 'bal' ? sol[0] + sol[1] : 0, off = Math.abs(c.off), good = () => { bot.joy = 1; };
-  if (L.mode === 'speed' && st.v > vmax) res = { stars: 0, head: `${st.v} m/s vượt sức chịu của lốp (${vmax} m/s) nên lốp nổ.` };
-  else if (c.L < c.W) res = { stars: 0, head: `Lực nâng ${N(c.L, 0)} kN không thắng nổi ${N(c.W, 0)} kN, máy bay rơi khỏi mép vực.` };
-  else if (off > 0.75) res = { stars: 0, head: `Máy bay nặng ${c.off > 0 ? 'đầu nên chúi xuống' : 'đuôi nên ngóc lên rồi mất lực nâng'}.` };
-  else if (L.mode === 'load') { good(); const m = sol - n; res = { stars: m === 0 ? 3 : m === 1 ? 2 : n >= sol / 2 ? 1 : 0, head: m === 0 ? `Cất cánh với đúng ${n} kiện, không thể nhiều hơn!` : n >= sol / 2 ? `Bay được, nhưng còn chở thêm được ${m} kiện.` : `Chỉ chở ${n} kiện thì làng không đủ hàng.` }; }
-  else if (L.mode === 'bal') { const ex = n === T0 && off < 0.01, few = n < T0 * 0.6; if (!few) good(); res = few ? { stars: 0, head: `Mới chở ${n} trong ${T0} kiện, làng không đủ hàng.` } : { stars: ex ? 3 : n >= T0 - 1 && n <= T0 + 1 && off < 0.4 ? 2 : 1, head: ex ? 'Cân bằng hoàn hảo, máy bay lướt lên êm ru!' : off > 0.01 ? `Bay được nhưng chao đảo vì nặng ${c.off > 0 ? 'đầu' : 'đuôi'}.` : `Cân bằng, nhưng ${n} kiện chưa đúng ${T0} kiện.` }; }
-  else if (L.mode === 'speed') { good(); const m = st.v - vmin; res = { stars: m <= 2 ? 3 : m <= 6 ? 2 : 1, head: m <= 2 ? `Rời đất ở ${st.v} m/s, vừa đủ và rất êm!` : `Bay được, nhưng nhanh hơn mức cần ${m} m/s nên mòn lốp.` }; }
-  else { good(); const m = st.s - sol; res = { stars: m <= 1 ? 3 : m <= 4 ? 2 : 1, head: m <= 1 ? `Cánh ${st.s} m² vừa đủ, không phí đồng nào!` : `Bay được, nhưng mua dư ${m} m² cánh.` }; }
-  if (res.stars) await wait(0.8); return { ...res, why: why(...li) };
-}
-
-// ===================== THẢ HÀNG =====================
-async function drop(L, ui) {
-  base(1.27, [-1.2, 2.3, 0], [18.4, 13], 'isle'); puffs(0.5, 5.5, 11);
-  const U = 1 / 14, h = pick([45, 80, 80, 125]), t1 = Math.sqrt(h / 5), va = pick(h === 45 ? [40, 50, 60] : h === 80 ? [30, 40, 45] : [30, 35]), hw = L.wind < 0 ? pick([5, 10]) : 0, dr = L.wind > 0 ? pick([2, 3, 4, 5]) : hw ? pick([2, 3]) : 0, vg = va - hw, drift = L.wind > 0 ? dr : -dr, sol = (vg + drift) * t1; E.sol = sol;
-  const TX = 5, GY = RIV + 0.45, PY = GY + h * U; let x0 = 20;
-  winds(0, 6, L.wind < 0 ? -1 : 1); gust.value = L.wind ? 0.55 : 0.05; const spray = sprayer(), bot = robot(TX + 0.9, GY - 0.05, -0.7, 1.7);
-  const pad = add(new T.Group()); pad.add(M.disc(0.95, 0xffffff, 0.95, 0.03), M.ring(0.95, 0.2, 0xf2553d, 1, 0.04), M.disc(0.3, 0xf2553d, 1, 0.05)); pad.position.set(TX, GY + 0.1, 0.3); const ho = add(M.house(0xf2553d, undefined, 0.75)); ho.position.set(TX - 0.9, GY, -0.9); const tr = add(M.tree(0.9, 2)); tr.position.set(TX + 0.1, GY, -1.2);
-  const pl = add(new T.Group()), body = M.plane(E.skin); pl.add(body); pl.scale.setScalar(0.7); const s = { x: -12.5, vx: 0, go: false }; const box = add(M.crate(0xffc02e)); box.scale.setScalar(0.85); const b = { on: false, x: 0, y: 0, vx: 0, vy: 0, land: 0, a: 0 };
-  // cột mốc điểm thả và vệt đường bay của kiện hàng
-  const mark = add(new T.Mesh(new T.PlaneGeometry(0.06, h * U), new T.MeshBasicMaterial({ color: 0xffc62b, transparent: true, opacity: 0.8 }))), ml = label('', 0, 0, 0, 'goal'), dim = add(new T.InstancedMesh(tube, new T.MeshBasicMaterial({ color: 0xffffff }), 1)), A = new T.Vector3(), B = new T.Vector3(), dots = add(new T.InstancedMesh(new T.SphereGeometry(0.06, 10, 8), new T.MeshBasicMaterial({ color: 0xffe08a }), 60)); dim.frustumCulled = dots.frustumCulled = false; for (let i = 0; i < 60; i++) dots.setMatrixAt(i, MX.makeScale(0, 0, 0)); let dn = 0, dt0 = 0;
-  const hl = label(`cao ${h} m`, -9.2, GY + (h * U) / 2, 0, 'soft'), dl = label('', 0, 0, 0, 'soft'); void hl; label('đảo', TX, GY - 0.75, 1.6, 'soft');
-  const bar = add(new T.InstancedMesh(tube, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }), 1)); bar.frustumCulled = false; seg(bar, 0, A.set(-9.9, GY, 0), B.set(-9.9, PY, 0), 0.03);
-  let acc = 0; const phys = q => {
-    s.x += s.vx * q; if (s.go && !b.on && !b.land && s.x >= TX - x0 * U) { b.on = true; b.x = TX - x0 * U; b.y = PY - 0.45 + 0.45; b.vx = vg * U; sfx('drop'); }
-    if (b.on) { b.vy -= 10 * U * q; b.x += (b.vx + drift * U) * q; b.y += b.vy * q; b.a -= 0.5 * q; const e = Math.hypot(b.x - TX, 0) < 1.9, y = e ? GY + 0.1 : RIV - 0.1; if (b.y <= y) { b.on = false; b.y = y; b.land = e ? 1 : 2; b.err = (b.x - TX) / U; if (e) { sfx('land'); burst(b.x, GY + 0.5, 0.3, 14); E.shake = 0.15; } else { Water.splash(b.x, 0, 1.6, 0.8); spray(b.x, 0, 30); sfx('water'); } } }
-  };
-  E.tickers.push((t, dt) => {
-    acc = Math.min(acc + dt, 0.05); while (acc >= 1 / 240) { phys(1 / 240); acc -= 1 / 240; } body.userData.tick(t); const idle = !s.go; pl.position.set(idle ? -9.2 + Math.sin(t * 0.8) * 0.25 : s.x, PY + 0.3 + Math.sin(t * 1.4) * 0.05, 0); pl.rotation.set(Math.sin(t * 1.1) * 0.05, 0, Math.sin(t * 0.9) * 0.02);
-    if (b.on || b.land) { box.position.set(b.x, b.land === 2 ? b.y + Math.sin(t * 2) * 0.05 : b.y, 0.3); box.rotation.z = b.land === 1 ? 0 : b.a; } else { box.position.set(pl.position.x, PY - 0.3, 0); box.rotation.z = 0; }
-    dt0 += dt; if (b.on && dt0 > 0.12 && dn < 60) { dt0 = 0; dots.setMatrixAt(dn++, MX.makeTranslation(b.x, b.y + 0.3, 0.3)); dots.instanceMatrix.needsUpdate = true; }
-    const mx = TX - x0 * U; mark.position.set(mx, GY + (h * U) / 2, 0); ml.p.set(mx, PY + 1.05, 0); ml.set(`thả cách ${x0} m`); seg(dim, 0, A.set(mx, GY - 0.05, 0.6), B.set(TX, GY - 0.05, 0.6), 0.022); dim.instanceMatrix.needsUpdate = true; dl.p.set((mx + TX) / 2, GY + 0.28, 0.6); dl.set(`${x0} m`); dl.el.hidden = x0 < 40;
-  });
-  ui.mission(L.msg, [['Độ cao', h + ' m'], ...(L.given ? [['Thời gian rơi', N(t1) + ' giây']] : [['Rơi t giây được', '5 × t² mét']]), [hw ? 'Tốc độ khi trời lặng' : 'Tốc độ máy bay', va + ' m/s'], ...(hw ? [['Gió ngược làm chậm', hw + ' m/s']] : []), ...(dr ? [[L.wind > 0 ? 'Gió đẩy kiện hàng tới' : 'Gió thổi kiện hàng lùi', dr + ' m mỗi giây']] : [])]);
-  ui.slider({ label: 'Thả trước đảo', min: 0, max: 200, step: 5, val: 20, fmt: v => `${v} <small>m</small>`, on: v => { x0 = v; } });
-  ui.tool(() => { const e = sol - x0; return Math.abs(e) < 3 ? 'Kiện hàng sẽ rơi trúng tâm.' : e > 0 ? `Kiện hàng sẽ bay quá đảo ${N(e, 0)} m.` : `Kiện hàng sẽ rơi trước đảo ${N(-e, 0)} m.`; });
-  await ui.go('Bay và thả'); s.go = true; s.vx = vg * U; s.x = Math.min(-9.2, TX - x0 * U - 1.5); sfx('go'); const T1 = E.time; while (!b.land && E.time - T1 < 20) { await wait(0.1); ui.hud(b.on ? `Độ cao kiện hàng <b>${N(Math.max(0, (b.y - GY) / U), 0)} m</b>` : `Còn <b>${N(Math.max(0, (TX - s.x) / U), 0)} m</b> tới đảo`); }
-  const e = Math.abs(x0 - sol), stars = e <= 5 ? 3 : e <= 13 ? 2 : e <= 25 ? 1 : 0; if (stars) { bot.joy = 1; } await wait(1.6);
-  const li = [L.given ? `Kiện hàng rơi trong ${N(t1)} giây` : `Thời gian rơi: 5 × t² = ${h}, nên t² = ${h / 5}, t = <b>${N(t1)} giây</b>`]; if (hw) li.push(`Tốc độ thật so với mặt đất: ${va} − ${hw} = ${vg} m/s`); li.push(`Quãng bay ngang: ${vg} × ${N(t1)} = ${N(vg * t1)} m`); if (dr) li.push(`Gió ${L.wind > 0 ? 'đẩy thêm' : 'thổi lùi'}: ${dr} × ${N(t1)} = ${N(dr * t1)} m. Vậy phải thả trước đảo ${N(sol)} m`); li.push(`Bạn thả trước ${x0} m, lệch ${N(e)} m`);
-  return { stars, head: stars === 3 ? 'Trúng ngay tâm! Cả đảo reo mừng.' : stars ? `Rơi trên đảo nhưng lệch tâm ${N(e)} m.` : `Kiện hàng rơi xuống biển, ${x0 < sol ? 'bay quá' : 'rơi trước'} đảo ${N(e)} m.`, why: why(...li) };
-}

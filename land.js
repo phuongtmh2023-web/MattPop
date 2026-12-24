@@ -38,7 +38,7 @@ export const bridge = {
   id: 'land', name: 'Thợ xây cầu', kind: 'Trọng lượng, lực căng, lực gió', levels: LV, tip: TIP,
   real: 'Kỹ sư cầu thật còn nhân thêm hệ số an toàn, tính cả hàng xe nối đuôi và độ mỏi của dây. Màn này coi cả chiếc xe dồn về một điểm và tháp không bị cong.',
   async run(r, ui) {
-    const L = LV[r]; side(1.14, [0, 1.3, 0], [0xbfe3e6, 6, 62]).forEach(o => (o.visible = false)); E.area = [18.4, 12.6]; terrain('gorge'); gust.value = 0;
+    const L = LV[r]; side(1.14, [0, 1.3, 0], [0xbfe3e6, 6, 62]).forEach(o => (o.visible = false)); E.area = [18.4, 12.6]; terrain(); gust.value = 0;
     // ---- đề bài ----
     const empty = pick([12, 14, 16]), box = [pick([4, 5, 6]), pick([2.5, 3, 3.5])], cargo = L.boxes ? box[0] * box[1] : pick(L.cargo), P0 = (empty + cargo) * 10, P = P0 * (L.imp || 1), wind = L.wind ? pick(L.wind) : 0, q = (wind * wind) / 1600, lift = q * 120, H0 = pick([16, 18]), weak = L.weak || 1;
     const rate = [1, 1.18, 1.36].sort(() => Math.random() - 0.5), cap = CAP.map(c => c * weak), price = CAP.map((c, i) => (L.kinds ? Math.round(c * 0.15 * rate[i]) : c * 0.15) / 1000);

@@ -52,21 +52,11 @@ export function seg(mesh, i, a, b, r) { V.subVectors(b, a); const l = V.length()
 export const pts = n => Array.from({ length: n }, () => new T.Vector3());
 
 
-// Khoảng cách tới mép bờ (dương là đất). JS dựng địa hình, GLSL vẽ bọt nước ven bờ
-const SHAPES = {
-  gorge: { e: (x, z) => Math.abs(x + 0.5 * Math.sin(z * 0.33) * Math.min(1, Math.abs(z) / 5)) - 7.35 - 0.35 * Math.sin(z * 0.9 + (x > 0 ? 2 : 0)) * Math.min(1, Math.abs(z) / 3), foam: 'smoothstep(-1.5,-.35,abs(p.x+.5*sin(p.y*.33)*min(1.,abs(p.y)/5.))-7.35)' },
-  cliff: { e: (x, z) => 4.6 - x + 0.5 * Math.sin(z * 0.8) * Math.min(1, Math.abs(z) / 3), foam: 'smoothstep(-1.5,-.35,4.6-p.x+.5*sin(p.y*.8)*min(1.,abs(p.y)/3.))' },
-  isle: { e: (x, z) => 2.1 - Math.hypot(x - 5, z * 0.75) + 0.22 * Math.sin(Math.atan2(z, x - 5) * 5), foam: 'smoothstep(-1.5,-.35,2.1-length(vec2(p.x-5.,p.y*.75))+.22*sin(atan(p.y,p.x-5.)*5.))' },
-};
-let bankAt = SHAPES.gorge.e; export const RIV = -2.5;
-export function terrain(kind) {
-  const isle = kind === 'isle'; bankAt = SHAPES[kind].e;
-  const g = new T.PlaneGeometry(96, 88, 210, 165).rotateX(-Math.PI / 2), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i) + 4, e = bankAt(x, z), road = sm(2, 4.5, Math.abs(z)), n = Math.sin(x * 1.9 + z * 0.7) * Math.cos(z * 1.7 - x * 0.6);
-    let y = lerp(-3.9, isle ? RIV + 0.45 : 0, sm(-1.5, 0.55, e + n * 0.22)); if (!isle) y += road * sm(0.6, 4, e) * (0.22 * n + 0.25) + sm(-9, -26, z) * sm(0, 6, e) * (1.6 + 1.5 * Math.sin(x * 0.27 + 1) + Math.sin(x * 0.11 + z * 0.2)); if (e < 0.4) y += n * 0.12; p.setY(i, y); p.setZ(i, z);
-  }
-  g.computeVertexNormals();
+// Khoảng cách tới mép bờ sông (dương là đất). JS dựng địa hình, GLSL vẽ bọt nước ven bờ
+const bankAt = (x, z) => Math.abs(x + 0.5 * Math.sin(z * 0.33) * Math.min(1, Math.abs(z) / 5)) - 7.35 - 0.35 * Math.sin(z * 0.9 + (x > 0 ? 2 : 0)) * Math.min(1, Math.abs(z) / 3), FOAM = 'smoothstep(-1.5,-.35,abs(p.x+.5*sin(p.y*.33)*min(1.,abs(p.y)/5.))-7.35)';
+export const RIV = -2.5;
+// Đất đá: cỏ ở chỗ bằng, đất và đá lớp ở chỗ dốc
+export function landMat() {
   const m = new T.MeshStandardMaterial({ roughness: 0.95, map: M.TX.grass, envMapIntensity: 0.6 });
   m.onBeforeCompile = s => {
     s.uniforms.dirt = { value: M.TX.dirt }; s.uniforms.rok = { value: M.TX.asphalt };
@@ -76,10 +66,19 @@ export function terrain(kind) {
       vec3 w=pow(abs(normalize(vN)),vec3(4.)); w/=w.x+w.y+w.z; vec3 rk=texture2D(rok,vW.zy*.22).rgb*w.x+texture2D(rok,p*.22).rgb*w.y+texture2D(rok,vW.xy*.22).rgb*w.z; float ly=ns(vec2(vW.y*5.+ns(p*.8)*2.,p.y*.25)); rk=rk*mix(vec3(.95,.74,.52),vec3(1.35,1.16,.92),ly)*1.15;
       float sl=smoothstep(.93,.78,normalize(vN).y+.10*(ns(p*2.6)-.5)); vec3 dr=texture2D(dirt,p*.25).rgb*vec3(1.15,1.,.8); vec3 c=mix(gr,dr,smoothstep(.02,.4,sl)); c=mix(c,rk,smoothstep(.4,.9,sl)); c=mix(c,rk*.55,smoothstep(-1.9,-2.4,vW.y)); diffuseColor.rgb=c;`);
   };
-  m.customProgramCacheKey = () => 'terrain'; const o = add(new T.Mesh(g, m)); o.receiveShadow = o.castShadow = true;
+  m.customProgramCacheKey = () => 'terrain'; return m;
+}
+export function terrain() {
+  const g = new T.PlaneGeometry(96, 88, 210, 165).rotateX(-Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i) + 4, e = bankAt(x, z), road = sm(2, 4.5, Math.abs(z)), n = Math.sin(x * 1.9 + z * 0.7) * Math.cos(z * 1.7 - x * 0.6);
+    let y = lerp(-3.9, 0, sm(-1.5, 0.55, e + n * 0.22)); y += road * sm(0.6, 4, e) * (0.22 * n + 0.25) + sm(-9, -26, z) * sm(0, 6, e) * (1.6 + 1.5 * Math.sin(x * 0.27 + 1) + Math.sin(x * 0.11 + z * 0.2)); if (e < 0.4) y += n * 0.12; p.setY(i, y); p.setZ(i, z);
+  }
+  g.computeVertexNormals();
+  const m = landMat(); const o = add(new T.Mesh(g, m)); o.receiveShadow = o.castShadow = true;
   const h = (x, z) => { const e = bankAt(x, z), n = Math.sin(x * 1.9 + z * 0.7) * Math.cos(z * 1.7 - x * 0.6); return sm(2, 4.5, Math.abs(z)) * sm(0.6, 4, e) * (0.22 * n + 0.25) + sm(-9, -26, z) * sm(0, 6, e) * (1.6 + 1.5 * Math.sin(x * 0.27 + 1) + Math.sin(x * 0.11 + z * 0.2)); };
-  if (!isle) forest(h); sheet(kind === 'gorge' ? 26.4 : 110, 90, RIV, 2, waterMat(0x0b4a52, 0x2f9c92, 0.9, kind === 'gorge' ? [0.08, 0.55] : [0.3, 0.14], SHAPES[kind].foam), kind === 'gorge' ? 100 : 180, 160); E.waterY = RIV;
-  if (kind === 'gorge') for (let i = 0; i < 26; i++) { const z = -16 + i * 0.95 + Math.sin(i * 7) * 0.4, s = i % 2 ? 1 : -1; if (Math.abs(z) < 1.8) continue; const r = add(M.rock(0.28 + 0.3 * Math.abs(Math.sin(i * 3.1)), i)); r.position.set(s * (6.75 + 0.25 * Math.sin(i * 5)) - 0.5 * Math.sin(z * 0.33), RIV + 0.02, z); }
+  forest(h); sheet(26.4, 90, RIV, 2, waterMat(0x0b4a52, 0x2f9c92, 0.9, [0.08, 0.55], FOAM), 100, 160); E.waterY = RIV;
+  for (let i = 0; i < 26; i++) { const z = -16 + i * 0.95 + Math.sin(i * 7) * 0.4, s = i % 2 ? 1 : -1; if (Math.abs(z) < 1.8) continue; const r = add(M.rock(0.28 + 0.3 * Math.abs(Math.sin(i * 3.1)), i)); r.position.set(s * (6.75 + 0.25 * Math.sin(i * 5)) - 0.5 * Math.sin(z * 0.33), RIV + 0.02, z); }
   return h;
 }
 function forest(h) { // rừng cây gộp thành vài lệnh vẽ, ngả theo gió

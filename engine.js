@@ -53,11 +53,11 @@ export function makeWorld(name, { sun, sunI, sky, ground, skyI, envI }) {
 
 // ---------- camera: đưa vùng chơi vào khoảng trống của màn hình ----------
 // tilt: góc nghiêng của máy quay so với phương thẳng đứng; look: điểm nhìn vào
-E.tilt = 0.3; E.look = [0, 0, 0]; E.camD = 40; E.shake = 0; E.waterY = null; E.undo = null; E.skin = 0xff6a2a;
+E.tilt = 0.3; E.look = [0, 0, 0]; E.camD = 40; E.shake = 0; E.waterY = null; E.undo = null; E.fly = null; E.skin = 0xff6a2a;
 let VW = innerWidth, VH = innerHeight;
 export const damp = r => 1 - Math.exp(-r * E.dt);
 function fitCam(w, region, area, k) {
-  const W = VW, H = VH;
+  const W = VW, H = VH; if (E.fly && !E.home) return E.fly(w.cam, W, H); // màn bay tự lái máy quay
   const target = { u: Math.max(area[0] / region.w, area[1] / region.h), cx: region.x + region.w / 2, cy: region.y + region.h / 2 };
   if (!w.fit || k >= 1) w.fit = target;
   else for (const i in target) w.fit[i] += (target[i] - w.fit[i]) * k;
@@ -175,7 +175,9 @@ function placeLabels() {
   for (const l of E.labels) {
     v.copy(l.at ? l.at.position : l.p); if (l.at) v.add(l.p);
     v.project(E.active.cam);
-    l.el.style.transform = `translate(${((v.x + 1) / 2) * VW}px,${((1 - v.y) / 2) * VH}px) translate(-50%,-50%)`;
+    let x = ((v.x + 1) / 2) * VW, y = ((1 - v.y) / 2) * VH; const back = v.z > 1;
+    if (l.clamp) { if (back) { x = VW - x; y = VH; } const m = l.el.offsetWidth / 2 + 8; const wide = E.fly && VW > VH, tall = E.fly && !wide; x = Math.max(m + (wide ? 74 : 0), Math.min(VW - m - (wide ? (VH < 520 ? 162 : 222) : 0), x)); y = Math.max(tall ? 68 + VH * 0.24 + 24 : VH * 0.16, Math.min(VH * 0.62, y)); }
+    l.el.style.visibility = back && !l.clamp ? 'hidden' : ''; l.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
   }
 }
 E.toScreen = (x, z, y = 0) => { v.set(x, y, z).project(E.active.cam); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; };
@@ -260,3 +262,11 @@ export function sfx(kind) {
   } catch {}
 }
 
+
+// Tiếng lửa phụt: ồn trắng lọc trầm, bật tắt theo nút đốt
+let fire;
+export function burner(on) {
+  if (!ac || (!fire && !on)) return;
+  if (!fire) { const n = ac.sampleRate * 2, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(); fire = ac.createGain(); s.buffer = buf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 620; fire.gain.value = 0; s.connect(f).connect(fire).connect(ac.destination); s.start(); }
+  fire.gain.setTargetAtTime(on && E.sound ? 0.16 : 0, ac.currentTime, 0.06);
+}

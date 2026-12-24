@@ -65,7 +65,7 @@ $('#free').onclick = () => { save.free = !save.free; store(); sfx('tap'); freeUI
 
 // ---------- vùng trống dành cho cảnh chơi ----------
 function region() {
-  if (game.hidden) return; const p = panel.getBoundingClientRect(), side = p.height > innerHeight * 0.55 && p.width < innerWidth * 0.6 || innerWidth > innerHeight; const top = $('#bar').getBoundingClientRect().bottom + 6;
+  if (game.hidden || E.fly && panel.classList.contains('away')) return; const p = panel.getBoundingClientRect(), side = p.height > innerHeight * 0.55 && p.width < innerWidth * 0.6 || innerWidth > innerHeight; const top = $('#bar').getBoundingClientRect().bottom + 6;
   E.region = side ? { x: 8, y: top, w: p.left - 16, h: innerHeight - top - 10 } : { x: 4, y: top, w: innerWidth - 8, h: Math.max(160, p.top - top - 6) };
   hud.style.left = comp.style.left = E.region.x + E.region.w / 2 + 'px'; hud.style.top = top + 4 + 'px'; comp.style.left = E.region.x + 44 + 'px'; comp.style.top = top + 44 + 'px';
 }
@@ -93,7 +93,7 @@ function makeUI(g) {
     },
     choice({ label, items, val, on }) { const b = el('div', 'choice', `<span>${label}</span>`), r = el('div', 'seg'); items.forEach(([v, t]) => { const x = el('button', '', t); x.type = 'button'; x.setAttribute('aria-pressed', v === val); x.onclick = () => { [...r.children].forEach(c => c.setAttribute('aria-pressed', c === x)); on(v); sfx('tap'); }; r.append(x); }); b.append(r); ctl.append(b); },
     shop(t) { ctl.append(el('p', 'shopT', t)); },
-    tool(fn) { const x = el('button', 'ghost tool'), d = () => { x.innerHTML = `Dùng máy đo lực <small>(còn ${save.tools})</small>`; x.disabled = !save.tools; }; x.type = 'button'; d(); const n = el('p', 'note'); n.hidden = true; x.onclick = () => { if (!save.tools) return; save.tools--; store(); sfx('tap'); n.hidden = false; n.textContent = fn(); d(); }; ctl.append(x, n); },
+    tool(fn, name = 'Dùng máy đo lực') { const x = el('button', 'ghost tool'), d = () => { x.innerHTML = `${name} <small>(còn ${save.tools})</small>`; x.disabled = !save.tools; }; x.type = 'button'; d(); const n = el('p', 'note'); n.hidden = true; x.onclick = () => { if (!save.tools) return; save.tools--; store(); sfx('tap'); n.hidden = false; n.textContent = fn(); d(); }; ctl.append(x, n); },
     note(t) { ctl.append(el('p', 'note', t)); },
     extra(t, fn) { const x = el('button', 'ghost', t); x.type = 'button'; x.onclick = fn; ctl.append(x); },
     nudge(fn) { nudge = fn; const b = el('div', 'nudge', '<span>Dịch từng 10 m</span>'); [['←', -1, 0, 'tây'], ['↑', 0, -1, 'bắc'], ['↓', 0, 1, 'nam'], ['→', 1, 0, 'đông']].forEach(([t, x, z, n]) => { const k = el('button', 'round', t); k.type = 'button'; k.setAttribute('aria-label', 'Dịch về phía ' + n); k.onclick = () => { fn(x, z); sfx('tap'); }; b.append(k); }); ctl.append(b); },
@@ -120,7 +120,7 @@ async function play(world, lv) {
   for (;;) {
     clearStage(); reset(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
     const run = g.run(lv, makeUI(g)); region(); E.snap = true; enter(); const res = await run; if (me !== session) return;
-    const old = save.stars[world][lv] || 0, gain = res.stars ? (res.stars > old ? (res.stars - old) * 10 : 2) + (!old && l.boss ? 20 : 0) + (res.stars === 3 && !old ? 5 : 0) : 0; save.stars[world][lv] = Math.max(old, res.stars); save.coins += gain; store();
+    const old = save.stars[world][lv] || 0, gain = res.stars ? (res.stars > old ? (res.stars - old) * 10 : 2) + (!old && l.boss ? 20 : 0) + (res.stars === 3 && !old ? 5 : 0) + (res.extra || 0) : 0; save.stars[world][lv] = Math.max(old, res.stars); save.coins += gain; store();
     const act = await showResult(g, lv, res, gain); if (me !== session) return; if (act === 'again') continue;
     if (act === 'map') return showMap(world, old ? -1 : lv + 1); if (lv === 11) return finish(world, me); return play(world, lv + 1);
   }
