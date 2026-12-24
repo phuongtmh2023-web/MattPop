@@ -47,7 +47,7 @@ function person(c) { const g = new T.Group(); M.ball(g, M.toy(c), 0, 0.12, 0, 0.
 
 // ---------- khinh khí cầu ----------
 // phi công người cua: mai trên lưng, mắt có cuống, hai càng vịn thành giỏ
-function crab() {
+export function crab() {
   const g = new T.Group(), o = M.toy(0xff6a2a), c = M.toy(0xffe3bd), k = M.toy(0x1d2a30);
   M.ball(g, o, 0, 0.1, 0, 0.085, 0.11, 0.07); M.ball(g, c, 0, 0.09, 0.03, 0.06, 0.08, 0.055); M.ball(g, o, 0, 0.13, -0.05, 0.11, 0.1, 0.05); M.ball(g, o, 0, 0.25, 0, 0.085, 0.065, 0.07);
   for (const s of [-1, 1]) { M.ball(g, c, s * 0.04, 0.33, 0.02, 0.027); M.ball(g, k, s * 0.04, 0.335, 0.041, 0.014); M.ball(g, o, s * 0.04, 0.295, 0.015, 0.012, 0.03, 0.012); M.ball(g, o, s * 0.12, 0.14, 0.04, 0.03, 0.03, 0.055); M.ball(g, o, s * 0.165, 0.17, 0.1, 0.05, 0.036, 0.055); M.ball(g, c, s * 0.15, 0.185, 0.155, 0.018, 0.016, 0.04); M.ball(g, c, s * 0.19, 0.18, 0.15, 0.022, 0.018, 0.045); }
