@@ -1,14 +1,15 @@
-// Map mặt đất: xây cầu dây văng. Trọng lượng, lực căng dây, lực nâng của gió đều tính thật; dây quá tải thì đứt, cầu sập.
+// Map mặt đất: mua vật liệu, tự lái cần cẩu lắp nhịp cầu, rồi tự lái xe tải qua cầu dây văng. Trọng lượng, lực căng dây, lực nâng của gió đều tính thật; dây quá tải thì đứt, cầu sập.
 import { T, E, Water, wait, label, burst, sfx, tween, ease } from './engine.js';
 import * as M from './models.js';
-import { pick, N, why, add, side, terrain, robot, seg, tube, V, S, pts, gust, sprayer, winds, RIV } from './stage.js';
+import { pick, N, why, add, side, terrain, robot, seg, tube, V, S, pts, gust, sprayer, winds, RIV, sm } from './stage.js';
+import { cockpit } from './drive.js';
 
 const PX = 2, MET = 6; // một nhịp dài 2 đơn vị = 12 m
 function truck(tons) {
   const g = new T.Group(), c = M.toy(E.skin), w = M.matte(0x1b2327), wh = [];
   M.box(g, M.toy(0x3a4c55), -0.1, 0.36, 0, 2.5, 0.12, 0.7, 0.04); M.box(g, c, 0.93, 0.74, 0, 0.62, 0.8, 0.98, 0.14); M.box(g, M.glass, 1.09, 0.88, 0, 0.36, 0.34, 0.88, 0.08); M.box(g, M.toy(0xfff6c8), 1.24, 0.5, 0.3, 0.06, 0.12, 0.18, 0.02); M.box(g, M.toy(0xfff6c8), 1.24, 0.5, -0.3, 0.06, 0.12, 0.18, 0.02);
   M.box(g, M.toy(0xe9eef0), -0.4, 0.47, 0, 1.85, 0.08, 1, 0.03);
-  const n = Math.max(1, Math.round(tons / 5)); for (let i = 0; i < n; i++) M.box(g, M.toy(M.PAL[i % 5]), -1.02 + (i % 3) * 0.61, 0.7 + Math.floor(i / 3) * 0.42, 0, 0.56, 0.4, 0.9, 0.05);
+  const n = Math.max(1, Math.round(tons / 5)); g.userData.boxes = []; for (let i = 0; i < n; i++) g.userData.boxes.push(M.box(g, M.toy(M.PAL[i % 5]), -1.02 + (i % 3) * 0.61, 0.7 + Math.floor(i / 3) * 0.42, 0, 0.56, 0.4, 0.9, 0.05));
   for (const x of [0.86, -0.55, -0.98]) for (const z of [-0.42, 0.42]) { const p = new T.Group(); p.position.set(x, 0.22, z); g.add(p); M.cyl(p, w, 0, 0, 0, 0.22, 0.18, Math.PI / 2); M.cyl(p, M.metal, 0, 0, 0, 0.11, 0.2, Math.PI / 2); M.box(p, M.matte(0x59666c), 0, 0, 0, 0.26, 0.05, 0.21, 0.02); wh.push(p); }
   g.userData.roll = d => wh.forEach(p => (p.rotation.z -= d / 0.22)); g.scale.setScalar(0.92); return g;
 }
@@ -19,23 +20,23 @@ const LEN = (k, h) => Math.hypot(12 * (k + 1), h);
 /* Mười hai vòng, mỗi vòng thêm một ý mới.
    ask: các cặp dây phải mua · H: tháp cho sẵn · len: cho sẵn chiều dài dây · kinds: được chọn loại cáp · imp: xe xóc làm tải tăng · weak: cáp cũ còn lại bao nhiêu phần sức chịu · wind: tốc độ gió, given: cho sẵn lực nâng */
 const LV = [
-  { t: 'Sợi cáp đầu tiên', ask: [2], H: 1, len: 1, cargo: [10, 14, 18], msg: 'Cặp dây ngoài cùng còn trống. Mua đủ số tao cáp để xe hàng qua sông.' },
-  { t: 'Ba cặp dây', ask: [0, 1, 2], H: 1, len: 1, cargo: [10, 14, 18, 22], msg: 'Cả ba cặp dây đều do bạn mua. Dây càng xiên càng căng, nên mỗi cặp cần số tao khác nhau.' },
-  { t: 'Đoàn thùng hàng', ask: [0, 1, 2], H: 1, len: 1, boxes: 1, msg: 'Xe chở nhiều thùng. Tính xem cả xe nặng bao nhiêu rồi mới mua cáp.' },
-  { t: 'Trùm: Xe siêu trọng', boss: 1, ask: [0, 1, 2], H: 1, cargo: [34, 38, 42], msg: 'Xe chở máy phát điện, nặng gấp đôi bình thường. Không ai đo sẵn chiều dài dây cho bạn nữa.' },
-  { t: 'Dựng tháp', ask: [0, 1, 2], cargo: [18, 22, 26], len: 1, msg: 'Lần này bạn mua cả tháp. Tháp thấp thì dây rất căng, tháp cao thì tốn tiền.' },
-  { t: 'Chợ cáp', ask: [0, 1, 2], H: 1, len: 1, kinds: 1, cargo: [18, 22, 26], msg: 'Cửa hàng có ba loại cáp. Loại rẻ mỗi mét chưa chắc đã rẻ nhất cho mỗi kN.' },
-  { t: 'Gió luồn dưới cầu', ask: [0, 1, 2], H: 1, len: 1, wind: [32, 36, 40], given: 1, cargo: [14, 18, 22], msg: 'Gió nhấc mặt cầu lên. Mặt cầu phải nặng hơn lực nâng, nhưng nặng quá thì dây phải to hơn.' },
-  { t: 'Trùm: Bão cấp 12', boss: 1, ask: [0, 1, 2], wind: [36, 40, 44], cargo: [18, 22, 26], msg: 'Bão tới. Tự tính lực nâng từ tốc độ gió, rồi chọn mặt cầu, tháp và cáp.' },
-  { t: 'Đường xóc', ask: [0, 1, 2], imp: 1.25, cargo: [15, 19, 23], msg: 'Mặt đường xấu, xe nảy lên nảy xuống làm sức nặng tăng thêm 25%.' },
-  { t: 'Cáp cũ', ask: [0, 1, 2], weak: 0.8, cargo: [18, 22, 26], msg: 'Kho chỉ còn cáp cũ, chịu được 80% so với cáp mới. Mua bù bao nhiêu thì đủ?' },
-  { t: 'Chợ cáp ngày bão', ask: [0, 1, 2], kinds: 1, wind: [36, 40, 44], cargo: [18, 22, 26], msg: 'Vừa phải chọn loại cáp, vừa phải chống gió. Tính giá cho mỗi kN trước khi mua.' },
-  { t: 'Trùm: Cây cầu cuối cùng', boss: 1, ask: [0, 1, 2], kinds: 1, wind: [40, 44], imp: 1.25, cargo: [23, 27, 31], msg: 'Bão lớn, đường xóc, xe nặng. Cây cầu này nối sang vùng biển.' },
+  { n: 1, t: 'Sợi cáp đầu tiên', ask: [2], H: 1, len: 1, cargo: [10, 14, 18], msg: 'Cặp dây ngoài cùng còn trống. Mua đủ số tao cáp để xe hàng qua sông.' },
+  { n: 1, t: 'Ba cặp dây', ask: [0, 1, 2], H: 1, len: 1, cargo: [10, 14, 18, 22], msg: 'Cả ba cặp dây đều do bạn mua. Dây càng xiên càng căng, nên mỗi cặp cần số tao khác nhau.' },
+  { n: 2, t: 'Đoàn thùng hàng', ask: [0, 1, 2], H: 1, len: 1, boxes: 1, msg: 'Xe chở nhiều thùng. Tính xem cả xe nặng bao nhiêu rồi mới mua cáp.' },
+  { n: 2, t: 'Trùm: Xe siêu trọng', boss: 1, ask: [0, 1, 2], H: 1, cargo: [34, 38, 42], msg: 'Xe chở máy phát điện, nặng gấp đôi bình thường. Không ai đo sẵn chiều dài dây cho bạn nữa.' },
+  { n: 1, t: 'Dựng tháp', ask: [0, 1, 2], cargo: [18, 22, 26], len: 1, msg: 'Lần này bạn mua cả tháp. Tháp thấp thì dây rất căng, tháp cao thì tốn tiền.' },
+  { n: 2, t: 'Chợ cáp', ask: [0, 1, 2], H: 1, len: 1, kinds: 1, cargo: [18, 22, 26], msg: 'Cửa hàng có ba loại cáp. Loại rẻ mỗi mét chưa chắc đã rẻ nhất cho mỗi kN.' },
+  { n: 1, t: 'Gió luồn dưới cầu', ask: [0, 1, 2], H: 1, len: 1, wind: [32, 36, 40], given: 1, cargo: [14, 18, 22], msg: 'Gió nhấc mặt cầu lên. Mặt cầu phải nặng hơn lực nâng, nhưng nặng quá thì dây phải to hơn.' },
+  { n: 2, t: 'Trùm: Bão cấp 12', boss: 1, ask: [0, 1, 2], wind: [36, 40, 44], cargo: [18, 22, 26], msg: 'Bão tới. Tự tính lực nâng từ tốc độ gió, rồi chọn mặt cầu, tháp và cáp.' },
+  { n: 2, t: 'Đường xóc', ask: [0, 1, 2], imp: 1.25, cargo: [15, 19, 23], msg: 'Mặt đường xấu, xe nảy lên nảy xuống làm sức nặng tăng thêm 25%.' },
+  { n: 2, t: 'Cáp cũ', ask: [0, 1, 2], weak: 0.8, cargo: [18, 22, 26], msg: 'Kho chỉ còn cáp cũ, chịu được 80% so với cáp mới. Mua bù bao nhiêu thì đủ?' },
+  { n: 2, t: 'Chợ cáp ngày bão', ask: [0, 1, 2], kinds: 1, wind: [36, 40, 44], cargo: [18, 22, 26], msg: 'Vừa phải chọn loại cáp, vừa phải chống gió. Tính giá cho mỗi kN trước khi mua.' },
+  { n: 3, t: 'Trùm: Cây cầu cuối cùng', boss: 1, ask: [0, 1, 2], kinds: 1, wind: [40, 44], imp: 1.25, cargo: [23, 27, 31], msg: 'Bão lớn, đường xóc, xe nặng. Cây cầu này nối sang vùng biển.' },
 ];
-const TIP = 'Lúc xe đứng đúng chỗ mắc dây, dây đó gánh cả xe lẫn một nhịp mặt cầu. Dây kéo xiên nên căng hơn tải: lực căng = tải × chiều dài dây : chiều cao tháp. Chiều dài dây tính bằng định lí Pythagoras.';
+const TIP = 'Lúc xe đứng đúng chỗ mắc dây, dây đó gánh cả xe lẫn một nhịp mặt cầu. Dây kéo xiên nên căng hơn tải: lực căng = tải × chiều dài dây : chiều cao tháp. Chiều dài dây tính bằng định lí Pythagoras. Lái cẩu: nhả nút sớm rồi đợi tải bớt lắc hãy hạ. Lái xe: giữ dưới 32 km/h, nhấp phanh từng chút.';
 
 export const bridge = {
-  id: 'land', name: 'Thợ xây cầu', kind: 'Trọng lượng, lực căng, lực gió', levels: LV, tip: TIP,
+  id: 'land', name: 'Thợ xây cầu', kind: 'Lái cẩu, lái xe, lực căng dây', levels: LV, tip: TIP,
   real: 'Kỹ sư cầu thật còn nhân thêm hệ số an toàn, tính cả hàng xe nối đuôi và độ mỏi của dây. Màn này coi cả chiếc xe dồn về một điểm và tháp không bị cong.',
   async run(r, ui) {
     const L = LV[r]; side(1.14, [0, 1.3, 0], [0xbfe3e6, 6, 62]).forEach(o => (o.visible = false)); E.area = [18.4, 12.6]; terrain(); gust.value = 0;
@@ -55,7 +56,7 @@ export const bridge = {
     const G = 8, mk = (x, fix) => ({ x, y: 0, vx: 0, vy: 0, fix, load: 0 }), J = Array.from({ length: 9 }, (_, i) => mk(-8 + i * PX, i % 4 === 0)), pan = Array.from({ length: 8 }, (_, i) => ({ a: J[i], b: J[i + 1], free: 0 }));
     const cab = [1, 2, 3, 5, 6, 7].map(i => ({ i, k: Math.abs(i - 4) - 1, p: J[i], T: 0, cut: false, pluck: 0, ph: i })), SEG = 12, rope = add(new T.InstancedMesh(tube, new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, clearcoat: 0.6 }), 12 * SEG)); rope.castShadow = true; rope.frustumCulled = false; const col = new T.Color(), tmp = pts(SEG + 1);
     const dead = () => DECKS[st.dk][1], capOf = c => st.n[c.k] * cap[st.kd]; let up = 0, testing = false;
-    const tr = { o: add(truck(cargo)), x: -11.2, v: 0, on: true, vy: 0, w: 0, y: 0.08, go: false, stop: 12.5, s: 0, sv: 0, splash: false };
+    const tr = { o: add(truck(cargo)), x: -13.6, v: 0, on: true, vy: 0, w: 0, y: 0.08, go: false, stop: 12.5, s: 0, sv: 0, splash: false };
     const yAt = x => { if (Math.abs(x) >= 8) return 0; const p = pan[Math.min(7, Math.floor((x + 8) / PX))], u = (x - p.a.x) / (p.b.x - p.a.x || 1); return p.a.y + (p.b.y - p.a.y) * u; };
     const snap = c => {
       if (c.cut) return; c.cut = true; sfx('snap'); E.shake = 0.35; const a = [-1, 1].map(s => { const t = new T.Vector3(0, top, s * (W + 0.28)), b = new T.Vector3(c.p.x, c.p.y, s * W); return Array.from({ length: SEG + 1 }, (_, i) => { const p = t.clone().lerp(b, i / SEG); return { p, o: p.clone().add(new T.Vector3((c.p.x > 0 ? 1 : -1) * 0.05 * (i / SEG), -0.045 * (i / SEG), 0)) }; }); }); c.rope = a; c.L = t0(c) / SEG; burst(c.p.x, c.p.y + 0.4, W, 10);
@@ -65,19 +66,35 @@ export const bridge = {
     const t0 = c => Math.hypot(c.p.x, top);
     const step = q => {
       const w = dead(); for (const p of J) p.load = 0;
-      if (tr.on && Math.abs(tr.x) < 8) { const p = pan[Math.floor((tr.x + 8) / PX)], u = Math.min(1, Math.max(0, (tr.x - p.a.x) / PX)); p.a.load += P * (1 - u); p.b.load += P * u; }
+      if (tr.on && Math.abs(tr.x) < 8) { const p = pan[Math.floor((tr.x + 8) / PX)], u = Math.min(1, Math.max(0, (tr.x - p.a.x) / PX)); const PK = P * (tr.k?.() || 1); p.a.load += PK * (1 - u); p.b.load += PK * u; }
       for (const p of J) { p.ox = p.x; p.oy = p.y; if (p.fix) continue; const m = w / G; let fy = p.load + w, fx = 0; fy = up - fy + (up ? Math.sin(E.time * 5.3 + p.x) * up * 0.1 : 0);
         const c = cab.find(c => c.p === p && !c.cut); if (c) { const h = top - p.y, L = Math.hypot(p.x, h), L0 = Math.hypot(PX * (c.k + 1), top), T0 = (w * L0) / top; const kv = 1500 * (L0 / top) ** 2; c.T = Math.max(0, T0 + kv * (L - L0)); fy += (c.T * h) / L; fx -= (c.T * p.x) / L; if (!c.over || !testing) c.over = false; }
         else if (p.y < RIV) { fy += w * 0.9 + p.vy * -40; }
         p.vy += (fy / m) * q; p.vx += (fx / m) * q; const d = c ? 1 - 8 * q : 1 - 0.4 * q; p.vy *= d; p.vx *= d; p.x += p.vx * q; p.y += p.vy * q; }
       for (let it = 0; it < 6; it++) for (const s of pan) { const x = s.b.x - s.a.x, y = s.b.y - s.a.y, d = Math.hypot(x, y) || 1e-6, t = s.free ? PX : Math.min(PX * 1.05, Math.max(PX, d)); if (d === t) continue; const wa = s.a.fix ? 0 : 1, wb = s.b.fix ? 0 : 1, e = (d - t) / d / (wa + wb || 1); s.a.x += x * e * wa; s.a.y += y * e * wa; s.b.x -= x * e * wb; s.b.y -= y * e * wb; }
       for (const p of J) if (!p.fix) { p.vx = (p.x - p.ox) / q; p.vy = (p.y - p.oy) / q; if (p.y < -3.6) { p.y = -3.6; p.vy = 0; p.vx *= 0.9; } if (!p.wet && p.y < RIV) { p.wet = true; Water.splash(p.x, 0, 1.4, 0.8); sfx('water'); spray(p.x, 0); } }
-      if (tr.go) { const w = tr.x > 10.4 ? 0 : 1.9; tr.v += (w - tr.v) * 1.6 * q; }
+      if (tr.go && tr.on) tr.drive?.(q);
       const px = tr.x; tr.x += tr.v * q; if (tr.on) tr.o.userData.roll(tr.x - px);
       if (tr.on) { const y = yAt(tr.x) + 0.05; tr.vy = (y - tr.y) / q; tr.y = y; } else { tr.vy -= G * q; tr.y += tr.vy * q; tr.rz = (tr.rz || 0) + tr.w * q; if (tr.y < RIV - 0.2) { if (!tr.splash) { tr.splash = true; Water.splash(tr.x, 0, 2.4, 1.1); spray(tr.x, 0, 40); sfx('water'); E.shake = 0.5; } tr.vy += (G + (RIV - 0.55 - tr.y) * 9 - tr.vy * 2.5) * q; tr.v *= 1 - 2 * q; tr.w += (-0.35 - tr.rz) * 6 * q - tr.w * 3 * q; } }
       for (const c of cab) if (c.rope) for (const R of c.rope) { for (let i = 1; i <= SEG; i++) { const a = R[i]; for (const k of ['x', 'y', 'z']) { const v = (a.p[k] - a.o[k]) * 0.996; a.o[k] = a.p[k]; a.p[k] += v; } a.p.y -= G * q * q; } for (let it = 0; it < 5; it++) for (let i = 1; i <= SEG; i++) { const a = R[i - 1].p, b = R[i].p; V.subVectors(b, a); const d = V.length() || 1e-6, e = (d - c.L) / d; if (i === 1) b.addScaledVector(V, -e); else { a.addScaledVector(V, e / 2); b.addScaledVector(V, -e / 2); } } }
-      if (testing) for (const c of cab) { if (c.cut) continue; const need = pull(P + w, c.k, st.h), lim = capOf(c); if (need > lim + 0.01 && (c.T >= lim * 0.98 || (tr.on && Math.abs(tr.x - c.p.x) < 0.08 && c.T > lim * 0.9))) snap(c); }
+      if (testing) for (const c of cab) { if (c.cut) continue; const need = pull(P * (tr.k?.() || 1) + w, c.k, st.h), lim = capOf(c); if (need > lim + 0.01 && (c.T >= lim * 0.98 || (tr.on && Math.abs(tr.x - c.p.x) < 0.1 && c.T > lim * 0.9))) snap(c); }
     };
+    // ---- cần cẩu tháp và nhịp cầu đang treo: con lắc thật, dây dài l ----
+    const slots = [2, 1, 3].slice(0, L.n), crane = (() => {
+      const g = add(new T.Group()), y = M.toy(0xffb81f), d = M.toy(0x3a4c55), mast = new T.Group(), jib = new T.Group(), trol = new T.Group(); g.visible = false; g.add(mast, jib, trol); const post = M.box(mast, y, -9.6, 0.5, -2.6, 0.42, 1, 0.42, 0.04), cab2 = M.box(mast, M.toy(0xffffff), -9.6, 0, -1.9, 0.8, 0.7, 0.8, 0.1); M.box(mast, d, -9.6, 0.1, -2.6, 1.5, 0.3, 1.5, 0.06); M.box(jib, y, -5.4, 0, 0, 14, 0.16, 0.16, 0.03); M.box(jib, y, -5.4, 0.42, 0, 13.4, 0.08, 0.08, 0.02); for (let i = 0; i < 15; i++) { const b = M.box(jib, y, -12 + i * 0.95, 0.2, 0, 0.05, 0.58, 0.05, 0.01); b.rotation.z = i % 2 ? 0.8 : -0.8; } M.box(jib, y, -9.6, 0, -1.3, 0.3, 0.2, 2.8, 0.04); M.box(jib, d, -12.2, -0.25, 0, 0.8, 0.7, 0.7, 0.06); M.box(trol, d, 0, -0.14, 0, 0.6, 0.18, 0.4, 0.04);
+      const load = new T.Group(); M.box(load, M.toy(0xdfe5e4), 0, -0.1, 0, 1.94, 0.2, 2.2, 0.05); M.box(load, M.matte(0x4d555b), 0, 0.01, 0, 1.95, 0.04, 1.8, 0.015); for (const z of [-1, 1]) M.box(load, M.toy(0xffc02e), 0, 0.12, z, 1.94, 0.16, 0.1, 0.03); g.add(load); const line = new T.InstancedMesh(tube, M.matte(0x24343f), 5); line.frustumCulled = false; g.add(line); const mark = add(M.flat(1.9, 2.1, 0xffd75c, 0.45, 0.05)); mark.visible = false; slots.forEach(i => (panels[i].visible = false));
+      const A = new T.Vector3(), B = new T.Vector3(), o = { x: -10.4, v: 0, l: 3, lv: 0, lx: -10.4, ly: 0, ox: 0, oy: 0, jy: 6, on: false, sx: 0, i: 0, moment: 0, hitT: 0, HANG: 0.7,
+        show() { g.visible = true; post.scale.y = o.jy; post.position.y = o.jy / 2; jib.position.y = o.jy; cab2.position.y = o.jy - 0.9; }, hide() { g.visible = false; mark.visible = false; },
+        next() { if (o.i >= slots.length) { o.on = false; mark.visible = false; load.visible = false; return; } o.on = true; o.sx = -7 + slots[o.i] * 2; o.x = -10.4; o.v = 0; o.l = o.jy - 1.9; o.lx = o.ox = -10.4; o.ly = o.oy = 1.9; mark.visible = true; mark.position.x = o.sx; },
+        tick(t, dt) {
+          if (!g.visible) return; const c = o.ctl || {}; let k = Math.min(dt, 0.05);
+          while (o.on && k > 1e-6) { const q = Math.min(k, 1 / 240); k -= q; const w = ((c.R || 0) - (c.L || 0)) * 2.5; o.v += Math.max(-2.6 * q, Math.min(2.6 * q, w - o.v)); o.x = Math.max(-11.2, Math.min(-0.9, o.x + o.v * q)); const lw = ((c.S || 0) - (c.W || 0)) * 1.5; o.lv += Math.max(-4 * q, Math.min(4 * q, lw - o.lv)); o.l = Math.max(1.4, o.l + o.lv * q);
+            const vx = (o.lx - o.ox) / (o.pq || q), vy = (o.ly - o.oy) / (o.pq || q); o.ox = o.lx; o.oy = o.ly; o.pq = q; const W2 = wind ? 0.35 * Math.sin(t * 0.5) + 0.3 * Math.sin(t * 3.1) : 0.08 * Math.sin(t * 0.5); let nx = o.lx + vx * (1 - 0.6 * q) * q + W2 * q * q, ny = o.ly + vy * q - G * q * q; const dx = nx - o.x, dy = ny - o.jy, r = Math.hypot(dx, dy), slack = r < o.l; if (!slack) { nx = o.x + (dx / r) * o.l; ny = o.jy + (dy / r) * o.l; } o.T = slack ? 0 : 1 + ((vx * vx) / o.l) / G + Math.max(-0.5, -((o.lv - (o.plv ?? o.lv)) / q) / G);
+            const bot2 = ny - o.HANG, off = Math.abs(nx - o.sx), gapped = off < 0.32, base = nx < -8 ? 0.28 : 0.3; if (bot2 < base) { const v = -(ny - o.oy) / q; if (!gapped || bot2 > 0.02) { if (!gapped) { ny = base + o.HANG; if (v > 1.05 && t - o.hitT > 1.2) { o.hitT = t; sfx('bad'); E.shake = 0.25; o.say?.('Nhịp cầu đập mạnh xuống! Hạ chậm lại.', true); } nx = o.ox + (nx - o.ox) * 0.985; o.l = Math.min(o.l, o.jy - ny + 0.12); } } else { const s = slots[o.i++]; panels[s].visible = true; sfx('land'); burst(o.sx, 0.5, 0.9, 16); J.forEach(p => { if (!p.fix && Math.abs(p.x - o.sx) < 1.4) p.vy -= 0.5; }); if (v > 1.45) o.say?.('Đặt hơi mạnh, cầu rung cả lên.', true); else o.say?.(o.i < slots.length ? 'Khớp rồi! Cẩu nhịp tiếp theo.' : 'Khớp rồi!'); o.next(); break; } }
+            o.lx = nx; o.ly = ny; o.plv = o.lv; const m = (Math.max(0.6, o.T || 0) * (o.x + 11.6)) / (o.sx + 11.6) / 1.25; o.moment += (m - o.moment) * Math.min(1, 6 * q); }
+          trol.position.set(o.x, o.jy, 0); load.position.set(o.lx, o.ly - o.HANG, 0); const a = Math.atan2(o.lx - o.x, o.jy - o.ly); load.rotation.z = a * 0.6; load.visible = o.on; line.visible = true; seg(line, 0, A.set(o.x, o.jy - 0.2, 0), B.set(o.lx, o.ly, 0), 0.022); let i = 1; for (const x of [-0.8, 0.8]) for (const z of [-0.9, 0.9]) seg(line, i++, A.set(o.lx, o.ly, 0), B.set(o.lx + x, o.ly - o.HANG + x * a * 0.6, z), 0.013); line.visible = o.on; line.instanceMatrix.needsUpdate = true; mark.material.opacity = 0.3 + 0.2 * Math.sin(t * 5);
+        } }; return o;
+    })();
     const spray = sprayer(); winds(-1.8, 5.2);
     let acc = 0; const top0 = new T.Vector3(), low = new T.Vector3();
     E.tickers.push((t, dt) => {
@@ -86,7 +103,7 @@ export const bridge = {
       cab.forEach((c, ci) => { const th = 0.02 + 0.0165 * Math.sqrt(st.n[c.k]), load = c.T / capOf(c); if (c.cut) col.set(0xe8452f); else col.setHSL(Math.max(0, 0.36 * (1 - Math.max(0, testing ? load : 0.0))), 0.75, testing ? 0.5 : 0.93); c.pluck *= Math.exp(-2.5 * dt); if (testing && !c.cut) c.pluck = Math.max(c.pluck, Math.min(0.06, Math.abs(c.p.vy) * 0.05 + (up ? 0.05 : 0)));
         for (const s of [0, 1]) { const sg = s ? 1 : -1; for (let i = 0; i <= SEG; i++) { const u = i / SEG; if (c.rope) tmp[i].copy(c.rope[s][i].p); else { tmp[i].copy(top0.set(0, top, sg * (W + 0.28))).lerp(low.set(c.p.x, c.p.y + 0.08, sg * (W + 0.02)), u); const b = Math.sin(u * Math.PI); tmp[i].y -= b * (c.T < 1 ? 0.5 : 0.04); tmp[i].z += b * c.pluck * Math.sin(t * 34 + ci); } } for (let i = 0; i < SEG; i++) { const id = (ci * 2 + s) * SEG + i; seg(rope, id, tmp[i], tmp[i + 1], th); rope.setColorAt(id, col); } } });
       rope.instanceMatrix.needsUpdate = rope.instanceColor.needsUpdate = true;
-      tr.sv += (-tr.s * 90 - tr.sv * 7 + (Math.random() - 0.5) * tr.v * (L.imp ? 9 : 1.2)) * dt; tr.s += tr.sv * dt; const a = tr.on ? Math.atan2(yAt(tr.x + 0.6) - yAt(tr.x - 0.6), 1.2) : tr.rz; tr.o.position.set(tr.x, tr.y + tr.s * 0.4, 0); tr.o.rotation.z = a + tr.s * 0.12;
+      tr.sv += (-tr.s * 90 - tr.sv * 7 + (Math.random() - 0.5) * tr.v * (L.imp ? 9 : 1.2)) * dt; tr.s += tr.sv * dt; const a = tr.on ? Math.atan2(yAt(tr.x + 0.6) - yAt(tr.x - 0.6), 1.2) : tr.rz; tr.o.position.set(tr.x, tr.y + tr.s * 0.4, tr.tip ? Math.min(3, (tr.tz = (tr.tz || 0) + dt * 1.8)) : 0); tr.o.rotation.z = a + tr.s * 0.12; tr.o.rotation.x = tr.tip ? Math.min(1.5, tr.tz) : wind && testing ? E.sim?.lean * 0.25 || 0 : 0; crane.tick(t, dt);
     });
     if (wind) gust.value = 0.25;
     const bot = robot(-9.3, 0.05, 2.8, 2.3);
@@ -102,18 +119,39 @@ export const bridge = {
     if (L.kinds) ui.choice({ label: 'Loại cáp', items: KIND.map((k, i) => [i, `${['Thường', 'Khỏe', 'Carbon'][i]}<small>${N(cap[i])} kN</small>`]), val: 0, on: v => { st.kd = v; c0(); } });
     L.ask.forEach(k => rows.push(ui.slider({ label: `Dây ${12 * (k + 1)} m`, mini: true, min: 1, max: 30, step: 1, val: st.n[k], fmt: v => `${v} tao<small>${N(2 * price[st.kd] * v * LEN(k, st.h))} tỷ</small>`, on: v => { if (v !== st.n[k]) cab.forEach(c => c.k === k && (c.pluck = 0.07)); st.n[k] = v; c0(); } })));
     ui.tool(() => { const k = [0, 1, 2].find(k => pull(P + dead(), k, st.h) > st.n[k] * cap[st.kd] + 0.01); return wind && lift >= dead() ? `Gió nâng ${N(lift)} kN, lớn hơn mặt cầu ${dead()} kN.` : k === undefined ? 'Mọi dây đều chịu được với thiết kế này.' : `Khi xe đi qua, dây ${12 * (k + 1)} m bị kéo tới ${N(pull(P + dead(), k, st.h), 0)} kN.`; });
-    btn.b = ui.goBtn('Xây và cho xe chạy'); c0(); await btn.b.done;
-    // ---- chạy thử ----
-    testing = true; sfx('go'); const need = [0, 1, 2].map(k => pull(P + dead(), k, st.h)), bad = need.map((v, k) => v > st.n[k] * cap[st.kd] + 0.01), c = cost(st.h, st.n, st.dk, st.kd), flip = lift >= dead(); let res;
-    ui.hud(wind ? `Gió <b>${wind} m/s</b> nâng mỗi nhịp ${N(lift)} kN` : `Xe nặng <b>${N(P)} kN</b>`);
-    if (wind) { tween(2.2, k => { gust.value = 0.25 + 0.75 * k; up = lift * k; }, ease.io); await wait(3); }
-    if (flip) { for (const x of cab.filter(x => x.k !== 1)) { snap(x); await wait(0.25); } await wait(3); }
-    else { tr.go = true; const t = E.time; while (tr.x < 10.8 && !tr.splash && E.time - t < 25) await wait(0.1); await wait(tr.splash ? 2.2 : 0.4); }
-    const load = `${N(P)} + ${dead()}`, pre = []; if (L.boxes) pre.push(`Xe nặng: ${empty} + ${box[0]} × ${N(box[1])} = ${N(empty + cargo)} tấn, tức ${N(P0)} kN`); if (L.imp) pre.push(`Xe xóc: ${P0} × 1,25 = <b>${N(P)} kN</b>`); if (wind && !L.given) pre.push(`Áp lực gió: ${wind}² : 1.600 = ${N(q, 2)} kN/m². Lực nâng: ${N(q, 2)} × 12 × 10 = <b>${N(lift)} kN</b>`); if (!L.len) pre.push(`Dây 36 m dài √(36² + ${st.h}²) = ${N(LEN(2, st.h))} m`); if (weak < 1) pre.push('Mỗi tao cáp cũ chịu: 100 × 80% = 80 kN'); if (L.kinds) pre.push('Giá cho 1 kN: ' + KIND.map((k, i) => `${k.toLowerCase()} ${N((price[i] * 1000) / cap[i], 3)}`).join(', ') + ' triệu/m');
+    btn.b = ui.goBtn('Mua xong, vào việc'); c0(); await btn.b.done; ui.hud('');
+    // ---- phần 1: lái cần cẩu lắp nhịp cầu còn thiếu ----
+    const cr = crane; cr.jy = Math.max(6, st.h / MET + 1.7); cr.show(); let lost = 0, over = ''; const pads4 = (a, b) => [{ k: 'L', t: '◀', kb: 'phím A', keys: ['a', 'ArrowLeft'], cls: 'mv' }, { k: 'R', t: '▶', kb: 'phím D', keys: ['d', 'ArrowRight'], cls: 'mv' }, { k: 'S', t: 'Hạ', kb: 'phím S', keys: ['s', 'ArrowDown'], cls: 'dn' }, { k: 'W', t: 'Nâng', kb: 'phím W', keys: ['w', ' ', 'ArrowUp'], cls: 'up' }];
+    let dr = cockpit({ pads: pads4(), map: false, tilt: 0.36, inst: '<div><span>Nhịp nặng</span><b id="iA"></b></div><div><span>Cách ô trống</span><b id="iN"></b></div><div><span>Đang lắc</span><b id="iV"></b></div><div class="gas"><span>Mô men cẩu</span><u><s id="iG"></s></u></div>', view: (w, h) => ({ x: w > h ? -5 : Math.max(-9, Math.min(-2, cr.x)), y: cr.jy * 0.42, h: Math.max(cr.jy + 5.4, (w > h ? 17 : 9.5) * (h / w)) }) });
+    cr.ctl = dr.ctl; cr.say = (t, bad) => { if (bad) lost++; dr.say(t, bad); }; cr.next(); E.sim = { phase: 'crane', cr, tr, ctl: dr.ctl }; dr.start(); sfx('go'); dr.say('Đưa nhịp cầu tới ô trống rồi hạ xuống. Dừng sớm vì tải còn đung đưa.', false, 5);
+    let u0 = 0; const tick1 = (t, dt) => { u0 -= dt; if (u0 > 0) return; u0 = 0.08; const $ = dr.$, d = cr.lx - cr.sx, m = cr.moment; $('iA').textContent = `${dead()} kN`; $('iN').textContent = `${N(Math.abs(d) * MET)} m`; $('iV').textContent = `${N((Math.abs(Math.atan2(cr.lx - cr.x, cr.jy - cr.ly)) * 180) / Math.PI, 0)}°`; $('iG').style.width = Math.min(100, m * 100) + '%'; $('iG').className = m > 0.9 ? 'low' : ''; }; E.tickers.push(tick1);
+    while (cr.on) await wait(0.1);
+    dr.say('Cầu đã liền! Giờ lái xe qua.'); await wait(1.3); E.tickers.splice(E.tickers.indexOf(tick1), 1); dr.dispose(); cr.hide();
+    // ---- phần 2: tự lái xe tải ----
+    const c = cost(st.h, st.n, st.dk, st.kd), flip = lift >= dead(), LIM = 1.5, TIME = wind ? 48 : 32; testing = true; let time = 0, lean = 0, peak = 0, slip = 0, ped = 0, brk = 0, worst = 0, fell = 0, parked = 0; const T0 = E.time;
+    dr = cockpit({ pads: [{ k: 'S', t: 'Phanh', kb: 'phím A hoặc S', keys: ['s', 'a', 'ArrowDown', 'ArrowLeft'], cls: 'dn' }, { k: 'X', t: 'Còi', kb: 'phím E', keys: ['e'], cls: 'mv horn', tap: () => { sfx('horn'); bot.joy = 1; setTimeout(() => (bot.joy = 0), 600); } }, { k: 'W', t: 'Ga', kb: 'phím D hoặc W', keys: ['w', 'd', ' ', 'ArrowUp', 'ArrowRight'], cls: 'up' }], map: false, tilt: 0.36, inst: '<div><span>Tốc độ</span><b id="iA"></b></div><div><span>Thời gian</span><b id="iN"></b></div><div><span>Dây căng nhất</span><b id="iV"></b></div><div class="gas"><span id="iS"></span><u><s id="iG"></s></u></div>', view: (w, h) => ({ x: tr.x + 1.2, y: Math.min(3.2, 1.1 + top * 0.25), h: Math.max(9.5 + top * 0.35, 9.5 * (h / w)) }) });
+    const loadK = () => 1 + 0.3 * Math.max(0, (tr.v / LIM) ** 2 - 1); tr.drive = q => {
+      ped += ((dr.ctl.W ? 1 : 0) - ped) * 3 * q; brk = dr.ctl.S ? Math.min(1, brk + 0.75 * q) : Math.max(0, brk - 4 * q); if (dr.ctl.S) ped = 0; const a = ped * 1.15 - brk * 3.2 * (tr.v > 0 ? 1 : 0) - 0.12 * tr.v; tr.v = Math.max(0, tr.v + a * q); time += q; if (dr.ctl.S && tr.v < 0.02) tr.v = 0;
+      if (a < -1.9 && tr.v > 0.3) { slip += q; if (slip > 0.18) { slip = -0.7; const k = tr.o.userData.boxes.findLast(x => !x.off); if (k) { k.off = { x: tr.x + k.position.x * 0.92, y: tr.y + k.position.y * 0.92, vx: tr.v + 1.3, vy: 1.2, r: 0 }; lost++; sfx('drop'); dr.say('Phanh gấp nên thùng trượt khỏi xe! Nhấp phanh nhẹ thôi.', true); } } } else slip = Math.max(0, slip);
+      if (wind) { const g = gust.value, k = g * tr.v; lean = Math.max(0, lean + (k > 0.85 ? (k - 0.7) * 0.9 : -0.8) * q); if (lean > 1 && tr.on) { tr.on = false; tr.w = -1.6; tr.vy = 1.6; tr.tip = 1; over = 'tip'; } }
+    }; tr.k = loadK; E.sim = { phase: 'drive', tr, ctl: dr.ctl, LIM, get lean() { return lean; }, get lost() { return lost; }, get time() { return time; } }; dr.start(); sfx('go'); tr.go = !flip;
+    const flag = label('dừng xe ở đây', 11.2, 1.9, 0, 'goal'), pad = M.flat(2.4, 1.7, 0xffd75c, 0.5, 0.075); add(pad); pad.position.x = 11.2;
+    dr.say(wind ? 'Gió giật từng cơn. Gió mạnh thì chạy chậm, gió lặng thì đi.' : `Giữ dưới ${N(LIM * 21.6, 0)} km/h, nhanh hơn thì xe nảy và dây căng thêm.`, false, 5);
+    const tick2 = (t, dt) => {
+      if (wind) { const s = E.time - T0, g = s < 3 ? 0.25 + 0.75 * sm(0.5, 3, s) : 0.62 + 0.38 * Math.sin((s - 3) * 1.05 + 1.57); gust.value = g; up = lift * g; }
+      for (const k of tr.o.userData.boxes) if (k.off) { const f = k.off; if (!f.m) { f.m = add(new T.Mesh(k.geometry, k.material)); f.m.castShadow = true; k.visible = false; } f.vy -= 8 * dt; f.x += f.vx * dt; f.y += f.vy * dt; const gy = f.z ? RIV - 0.2 : 0.3 + yAt(f.x); if (f.y < gy) { f.y = gy; f.vy *= -0.2; f.vx *= 0.8; } f.r += f.vx * dt; f.m.position.set(f.x, f.y, 0.9); f.m.rotation.z = -Math.min(1.57, f.r); }
+      let p = 0; for (const c of cab) p = Math.max(p, c.cut ? 1.2 : c.T / capOf(c)); peak += (p - peak) * Math.min(1, dt * 8); worst = Math.max(worst, p); u0 -= dt; if (u0 > 0) return; u0 = 0.08; const $ = dr.$, kmh = tr.v * 21.6; $('iA').textContent = `${N(kmh, 0)} km/h`; $('iA').style.color = tr.v > LIM ? '#ff8a6b' : ''; $('iN').textContent = `${N(time, 0)}/${TIME} s`; $('iV').textContent = `${N(peak * 100, 0)}%`; $('iV').style.color = peak > 0.97 ? '#ff8a6b' : ''; $('iS').textContent = wind ? 'Gió giật' : 'Phanh'; $('iG').style.width = (wind ? gust.value : brk) * 100 + '%'; $('iG').className = wind ? (gust.value > 0.8 ? 'low' : '') : brk > 0.62 ? 'low' : ''; if (dr.sayT <= 0 && tr.on) { if (lean > 0.3) dr.say('Xe nghiêng rồi, giảm tốc ngay!', true, 1); else if (tr.x > 8.6 && tr.v > 1) dr.say('Nhấp phanh để dừng trong ô vàng.', false, 1.2); else if (tr.v > LIM * 1.06 && tr.x > -9 && tr.x < 8) dr.say('Nhanh quá, dây đang căng thêm!', true, 1); }
+    }; E.tickers.push(tick2);
+    const need = [0, 1, 2].map(k => pull(P + dead(), k, st.h)), bad = need.map((v, k) => v > st.n[k] * cap[st.kd] + 0.01); let res;
+    if (flip) { await wait(3); for (const x of cab.filter(x => x.k !== 1)) { snap(x); await wait(0.25); } await wait(3); }
+    else { while (!parked && time < 90) { await wait(0.1); if (!tr.on || tr.splash) { over ||= 'snap'; dr.say(over === 'tip' ? 'Gió hất xe lật nghiêng!' : 'Dây đứt, cầu sập!', true); await wait(2.6); break; } if (cab.some(x => x.cut)) over = 'snap'; if (tr.x > 10.1 && tr.x < 12.3 && tr.v < 0.03) parked = 1; if (tr.x > 13.2) { over = 'far'; tr.v = 0; tr.go = false; await wait(0.6); break; } } if (!parked) over ||= 'time'; }
+    dr.end(); tr.go = false;
+    const load = `${N(P)} + ${dead()}`, pre = []; if (L.boxes) pre.push(`Xe nặng: ${empty} + ${box[0]} × ${N(box[1])} = ${N(empty + cargo)} tấn, tức ${N(P0)} kN`); if (L.imp) pre.push(`Xe xóc: ${P0} × 1,25 = <b>${N(P)} kN</b>`); if (over === 'snap' && !bad.some(Boolean)) pre.push(`Bạn chạy quá ${N(LIM * 21.6, 0)} km/h nên xe nảy, sức nặng tức thời vượt sức chịu của dây`); if (wind && !L.given) pre.push(`Áp lực gió: ${wind}² : 1.600 = ${N(q, 2)} kN/m². Lực nâng: ${N(q, 2)} × 12 × 10 = <b>${N(lift)} kN</b>`); if (!L.len) pre.push(`Dây 36 m dài √(36² + ${st.h}²) = ${N(LEN(2, st.h))} m`); if (weak < 1) pre.push('Mỗi tao cáp cũ chịu: 100 × 80% = 80 kN'); if (L.kinds) pre.push('Giá cho 1 kN: ' + KIND.map((k, i) => `${k.toLowerCase()} ${N((price[i] * 1000) / cap[i], 3)}`).join(', ') + ' triệu/m');
     const line = L.ask.map(k => `Dây ${12 * (k + 1)} m: (${load}) × ${N(LEN(k, st.h))} : ${st.h} = <b>${N(need[k], 0)} kN</b>, cần ${Math.ceil(need[k] / cap[st.kd] - 1e-9)} tao, bạn mua ${st.n[k]}`), bst = L.ask.length < 3 ? '' : `Phương án rẻ nhất: tháp ${best.h} m${wind ? ', mặt cầu ' + DECKS[best.dk][1] + ' kN' : ''}${L.kinds ? ', cáp ' + KIND[best.kd].toLowerCase() : ''}, ${best.n.join(', ')} tao, hết ${N(best.c)} tỷ`;
     if (flip) res = { stars: 0, head: `Gió nâng ${N(lift)} kN, mặt cầu chỉ nặng ${dead()} kN nên bị nhấc bổng.` };
     else if (bad.some(Boolean)) { const k = bad.lastIndexOf(true); res = { stars: 0, head: `Dây ${12 * (k + 1)} m bị kéo ${N(need[k], 0)} kN nhưng chỉ chịu được ${N(st.n[k] * cap[st.kd])} kN.` }; }
-    else { bot.joy = 1; burst(tr.x, 1.6, 0, 26); const e = c / bestC; res = { stars: e <= 1.1 ? 3 : e <= 1.2 ? 2 : 1, left: 1 - c / bud, head: e <= 1.1 ? `Cầu đứng vững, xe qua an toàn, còn dư ${N(bud - c)} tỷ!` : `Cầu đứng vững nhưng hơi tốn: ${N(c)} tỷ, có thể chỉ hết ${N(bestC)} tỷ.` }; await wait(1.2); }
+    else if (over) res = { stars: 0, head: { tip: 'Gió giật mạnh lúc xe đang chạy nhanh nên xe bị lật. Chờ gió lặng rồi hãy tăng ga.', snap: `Dây mua đủ, nhưng xe chạy quá ${N(LIM * 21.6, 0)} km/h nên nảy mạnh và giật đứt dây.`, far: 'Xe trượt quá chỗ dừng. Nhấp phanh sớm hơn.', time: 'Xe đứng trên cầu quá lâu.' }[over] };
+    else { bot.joy = 1; burst(tr.x, 1.6, 0, 26); const e = c / bestC, late = time > TIME, slow = lost + (late ? 1 : 0); res = { stars: Math.max(1, (e <= 1.1 ? 3 : e <= 1.2 ? 2 : 1) - (slow > 2 ? 2 : slow ? 1 : 0)), left: 1 - c / bud, head: slow && e <= 1.2 ? (lost ? `Xe qua được, nhưng có ${lost} lần va mạnh hoặc rơi hàng.` : `Xe qua được, nhưng mất ${N(time, 0)} giây, chậm hơn ${TIME} giây.`) : e <= 1.1 ? `Cầu đứng vững, xe qua an toàn, còn dư ${N(bud - c)} tỷ!` : `Cầu đứng vững nhưng hơi tốn: ${N(c)} tỷ, có thể chỉ hết ${N(bestC)} tỷ.` }; await wait(1.2); }
     return { ...res, why: why(...[...pre, ...line, bst].filter(Boolean)) };
   },
 };

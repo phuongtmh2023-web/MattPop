@@ -23,7 +23,8 @@ export function cockpit({ pads, inst, view, tilt = 0.12, map = true }) {
   E.tickers.push((t, dt) => { me.sayT -= dt; hint.style.opacity = me.sayT > 0 ? 1 : 0; });
   me.start = () => { panel.classList.add('away'); fly.classList.remove('brief'); me.live = true; document.activeElement?.blur?.(); };
   me.stop = () => { me.live = false; pads.forEach(p => { ctl[p.k] = 0; $('p' + p.k).classList.remove('on'); }); burner(false); };
+  me.dispose = () => { me.stop(); fly.remove(); off.splice(0).forEach(f => f()); E.fly = null; };
   me.end = () => { me.stop(); panel.classList.remove('away'); fly.classList.add('brief'); };
-  const old = E.undo; E.undo = () => { old?.(); me.stop(); E.fly = null; E.sim = null; cam.fov = fov; fly.remove(); panel.classList.remove('away'); off.forEach(f => f()); };
+  const old = E.undo; E.undo = () => { old?.(); me.stop(); E.fly = null; E.sim = null; cam.fov = fov; fly.remove(); panel.classList.remove('away'); off.splice(0).forEach(f => f()); };
   return me;
 }

@@ -257,6 +257,7 @@ export function sfx(kind) {
     if (kind === 'water') { tone(420, 0, 0.16, 'sine', 0.07, 980); tone(260, 0.03, 0.22, 'sine', 0.05, 520); }
     if (kind === 'snap') { tone(1400, 0, 0.12, 'square', 0.1, 120); tone(90, 0.02, 0.5, 'sawtooth', 0.14, 40); }
     if (kind === 'go') { tone(330, 0, 0.14, 'triangle', 0.12); tone(495, 0.1, 0.2, 'triangle', 0.12); }
+    if (kind === 'horn') { tone(392, 0, 0.35, 'square', 0.05); tone(494, 0, 0.35, 'square', 0.05); }
     if (kind === 'bad') { tone(300, 0, 0.22, 'triangle', 0.14, 210); tone(220, 0.18, 0.3, 'triangle', 0.14, 150); }
     if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.32, 'triangle', 0.13));
   } catch {}

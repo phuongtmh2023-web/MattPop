@@ -82,3 +82,5 @@ details{margin-top:10px;border-radius:15px;background:rgba(0,22,30,.42);clear:bo
 .brief #deck{display:none}.deck #radar,#fly.deck.brief #radar{width:252px;height:150px;left:auto;right:12px}#fly.deck.brief #radar{right:auto;left:12px}.deck #inst{left:calc(50% - 68px);grid-template-columns:repeat(4,auto)}.deck #inst .wide{grid-column:span 2}
 @media (max-aspect-ratio:1/1){#deck{left:6px;right:6px;bottom:10px;gap:5px}#deck [data-r]{margin-left:0}#deck button,#deck .mv{flex:1;width:auto;min-width:0;height:80px;font-size:14.5px;border-radius:18px;padding:0 2px}#deck .mv{font-size:24px;flex:.8}.deck #radar,#fly.deck.brief #radar{width:202px;height:120px;left:auto;right:8px}.deck #inst{left:50%;grid-template-columns:repeat(4,1fr)}.deck #hint{top:200px}}
 @media (max-height:520px) and (min-aspect-ratio:1/1){#deck button{width:70px;height:66px;font-size:14px;border-radius:18px}#deck .mv{width:58px;font-size:22px}.deck #radar{width:176px;height:105px}.deck #inst{left:calc(50% - 46px);padding:4px 10px 6px;gap:0 9px}.deck #inst div{min-width:52px}}
+#deck .horn{font-size:18px}
+#hud:empty{display:none!important}
