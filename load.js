@@ -2,6 +2,7 @@
 import { T, E, renderer, sfx } from './engine.js';
 import { add, N } from './stage.js';
 import { human, parcel, scale } from './nature.js';
+import { anime } from './anime.js';
 
 const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 // h: chiều cao m, b: số đo so với trung bình. Số kg tính từ hai số đó nên nhìn dáng là đoán được.
@@ -29,8 +30,8 @@ const goods = n => mix(GOODS).slice(0, n).map(g => { const v = g.v[Math.floor(Ma
 // Ảnh chân dung: vẽ mô hình 3D vào góc canvas rồi chép sang thẻ, trong cùng một nhịp nên không nháy hình
 let st = null;
 function portrait(o, cv) {
-  if (!st) { st = { s: new T.Scene(), c: new T.PerspectiveCamera(20, 1, 0.1, 10) }; st.s.background = new T.Color(0x2b7680); st.s.add(new T.HemisphereLight(0xe4f6ff, 0x7d8b6a, 1.1)); const l = new T.DirectionalLight(0xfff0d8, 2.4); l.position.set(1.5, 2.4, 3); st.s.add(l); } st.s.environment = E.active.scene.environment; st.s.environmentIntensity = 0.4;
-  const w = 96, h = 104, b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3()), H = Math.max(0.4, b.max.y - b.min.y), g = new T.Group(); void H; g.add(o); st.s.add(g); g.rotation.y = -0.35; st.c.aspect = w / h; st.c.position.set(0, 0.24, 1.22); st.c.lookAt(0, 0.185, 0); st.c.updateProjectionMatrix(); void c;
+  if (!st) { st = { s: new T.Scene(), c: new T.PerspectiveCamera(20, 1, 0.1, 10) }; st.s.background = new T.Color(0x8fd0ee); st.s.add(new T.HemisphereLight(0xe4f6ff, 0x7d8b6a, 1.1)); const l = new T.DirectionalLight(0xfff0d8, 2.4); l.position.set(1.5, 2.4, 3); st.s.add(l); } st.s.environment = E.active.scene.environment; st.s.environmentIntensity = 0.4;
+  const w = 96, h = 104, b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3()), H = Math.max(0.4, b.max.y - b.min.y), g = new T.Group(); void H; g.add(o); st.s.add(g); anime(g); g.rotation.y = -0.35; st.c.aspect = w / h; st.c.position.set(0, 0.24, 1.22); st.c.lookAt(0, 0.185, 0); st.c.updateProjectionMatrix(); void c;
   const pr = renderer.getPixelRatio(); renderer.setScissorTest(true); renderer.setScissor(0, 0, w, h); renderer.setViewport(0, 0, w, h); renderer.clear(); renderer.render(st.s, st.c); cv.width = w * pr; cv.height = h * pr; cv.getContext('2d').drawImage(renderer.domElement, 0, renderer.domElement.height - Math.round(h * pr), Math.round(w * pr), Math.round(h * pr), 0, 0, cv.width, cv.height); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); st.s.remove(g);
 }
 

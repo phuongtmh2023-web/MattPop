@@ -235,13 +235,15 @@ export const sky = makeWorld('sky', { sun: 0xfff0d2, sunI: 2.5, sky: 0xcfe8ff, g
 export const land = makeWorld('land', { sun: 0xfff0d8, sunI: 2.5, sky: 0xdff2ff, ground: 0x6f9a50, skyI: 0.4, envI: 0.36 });
 export const sea = makeWorld('sea', { sun: 0xeafff4, sunI: 2.3, sky: 0xbff5ee, ground: 0x0f5c60, skyI: 0.5, envI: 0.42 });
 
+// Đổi ảnh chụp thành các mảng màu vẽ tay kiểu anime
+export const PAINT = `vec3 paint(vec3 c){ float l=dot(c,vec3(.3,.55,.15)),sa=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)),wa=smoothstep(-.02,.03,c.b-c.g*.86); vec3 g=mix(vec3(.035,.22,.17),vec3(.10,.40,.15),smoothstep(.035,.05,l)); g=mix(g,vec3(.27,.60,.16),smoothstep(.10,.125,l)); g=mix(g,vec3(.52,.77,.24),smoothstep(.21,.24,l)); g=mix(g,vec3(.86,.90,.52),smoothstep(.40,.44,l)); vec3 w=mix(vec3(.06,.32,.50),vec3(.30,.68,.82),smoothstep(.06,.16,l)); w=mix(w,vec3(.93,.95,.90),smoothstep(.34,.42,l)); return mix(g,w,wa*smoothstep(.16,.10,sa)); }`;
 // Trời: ảnh ruộng bậc thang, phủ bóng mây trôi
 sky.scene.add(ground(TX.grass, TX.grassN, 0.25, {
-  fn: '', gamma: '1.', main: `c=ph(p); float dt=dot(texture2D(map,vMapUv*2.).rgb,vec3(.333)); c*=.72+1.0*dt; c*=1.-.4*cloudAt(p+vec2(1.6,1.4),uWind,uT);`,
+  fn: PAINT, gamma: '1.', main: `c=paint(ph(p))*1.15; c*=1.-.45*smoothstep(.10,.16,cloudAt(p+vec2(1.6,1.4),uWind,uT));`,
 }, photo('sky')));
 function cloudLayer(y) {
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: uTime, uWind: U.wind }, vertexShader: 'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
-    fragmentShader: 'varying vec3 vW;uniform float uT;uniform vec2 uWind;' + NOISE + `void main(){vec2 p=vW.xz;float d=cloudAt(p,uWind,uT);if(d<.01)discard;float l=cloudAt(p+vec2(-.45,-.4),uWind,uT);float s=clamp(.5+(d-l)*1.3,0.,1.);vec3 c=mix(vec3(.60,.74,.85),vec3(1.,.985,.95),s*.6+.4*(1.-d*.35));gl_FragColor=vec4(c,smoothstep(0.,.75,d)*.93);
+    fragmentShader: 'varying vec3 vW;uniform float uT;uniform vec2 uWind;' + NOISE + `void main(){vec2 p=vW.xz;float d=cloudAt(p,uWind,uT);if(d<.01)discard;float l=cloudAt(p+vec2(-.45,-.4),uWind,uT);float s=.5+(d-l)*1.3;vec3 c=mix(vec3(.62,.78,.95),vec3(.84,.92,1.),smoothstep(.36,.42,s));c=mix(c,vec3(1.,.995,.97),smoothstep(.55,.61,s));gl_FragColor=vec4(c,smoothstep(.10,.16,d));
     #include <colorspace_fragment>
     }` });
   const o = new T.Mesh(new T.PlaneGeometry(70, 70), m); o.rotation.x = -Math.PI / 2; o.position.y = y; o.renderOrder = 5; return o;
@@ -275,7 +277,7 @@ const live = (w, o, f) => { w.tick.push((t, d) => { if (!o.visible || (o.parent 
   const S = land.diorama; S.add(road(40, 4.4));
   const mk = (o, z, v, off) => { put(S, o, 0, z, v > 0 ? 0 : Math.PI); live(land, o, t => { o.position.x = (((t * v + off) % 16) + 16) % 16 - 8; }); };
   mk(ambulance(), 1.05, 1.5, 7.6); mk(car(0xffc02e), 1.05, 1.5, 13); mk(car(0x3fc7b7), -1.05, -1.2, 9.5); mk(car(0xf2553d), -1.05, -1.2, 2.5);
-  put(S, house(0xf2553d, undefined, 1.35), -2.6, -3.6, 0.1); put(S, tree(1.2, 1), 0.6, -3.7); put(S, tree(1, 2), 3, -3.4); put(S, tree(1.15, 0), -3.4, 3.7); put(S, house(0x5a8bff, undefined, 1.3), 1.6, 3.8, -0.1); put(S, tree(0.9, 3), 3.9, 3.6);
+  put(S, house(0xf2553d, undefined, 1.35), -2.6, -3.6, 0.1); put(S, house(0x5a8bff, undefined, 1.3), 1.6, 3.8, -0.1);
 }
 export function road(L, W, dash = true) {
   const g = new T.Group(); const t = TX.asphalt.clone(); t.repeat.set(L / 5, W / 5); t.needsUpdate = true;

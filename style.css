@@ -109,3 +109,4 @@ kbd{display:inline-block;min-width:24px;padding:0 7px;border-radius:7px;backgrou
 #guide figure{width:min(100%,calc((100vh - 372px)*1.7778));margin:0 auto}#guide footer{position:sticky;bottom:-16px;background:#0a3b46;padding:4px 0 2px}#guide footer .go,#guide footer .ghost{margin-bottom:4px}
 @media (max-height:520px) and (min-aspect-ratio:1/1){#guide figure{width:100%}#guide footer{bottom:-10px}}
 @media (max-height:520px) and (min-aspect-ratio:1/1){#free{bottom:auto!important;top:12px!important;left:12px!important;transform:none!important}}
+#wcard #wB path{fill:#ffd23f}#wT i{font-style:normal;font-weight:800;color:#ffd84f}

@@ -1,5 +1,5 @@
 // Màn hình chính, bảng điều khiển, tính sao và luồng chơi.
-import { E, Water, startLoop, clearStage, resize, render, update, sfx, homeBands, tween, ease } from './engine.js';
+import { E, Water, settle, startLoop, clearStage, resize, render, update, sfx, homeBands, tween, ease } from './engine.js';
 import { pending, U } from './models.js';
 import { pilot } from './sky.js';
 import { bridge } from './land.js';
@@ -123,7 +123,7 @@ async function play(world, lv) {
   $('#name').textContent = l.t; $('#kind').textContent = `Vòng ${lv + 1}/12 · ${g.name}`;
   if (!save.seen[world] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[world] = 1; store(); if (me !== session) return; }
   for (;;) {
-    clearStage(); reset(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
+    clearStage(); reset(); settle(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
     const run = g.run(lv, makeUI(g)); region(); E.snap = true; enter(); const res = await run; if (me !== session) return;
     const old = save.stars[world][lv] || 0, gain = res.stars ? (res.stars > old ? (res.stars - old) * 10 : 2) + (!old && l.boss ? 20 : 0) + (res.stars === 3 && !old ? 5 : 0) + (res.extra || 0) : 0; save.stars[world][lv] = Math.max(old, res.stars); save.coins += gain; store();
     const act = await showResult(g, lv, res, gain); if (me !== session) return; if (act === 'again') continue;

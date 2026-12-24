@@ -26,6 +26,7 @@ Cần một máy chủ tĩnh vì game dùng ES module: `npx http-server .`, rồ
 - `guide.js`: bảng hướng dẫn có hình, tự mở lần đầu vào mỗi map, mở lại bằng nút dấu hỏi.
 - `load.js`: màn chọn khách, chọn hàng và bàn cân. `home.js`: cảnh màn hình chính.
 - `nature.js`: cây, cỏ, thác nước, chim, người, kiện hàng. `robo.js`: robot cua 3D.
+- `anime.js`: tô kiểu anime cho map trên trời (mảng sáng tối, nét viền, trời, đảo).
 - `audio.js`: nhạc và tiếng động, tệp nằm trong `snd/`.
 - `img/`: logo, robot và ba ảnh nền. `dev/shot.mjs`: mở game bằng Chromium để chụp hình (cần `playwright-core`).
 

@@ -86,7 +86,8 @@ export function homeBands() {
     : { n, tall, x: (W * i) / 3, y: 0, w: W / 3, h: H, view: { x: (W * i) / 3, y: top, w: W / 3, h: H - top - 110 } });
 }
 
-export function render() {
+let odd = 0; export function render() {
+  if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = !(odd = ++odd % 2);
   renderer.setScissorTest(false); renderer.clear();
   if (E.home) {
     renderer.setScissorTest(true);
@@ -120,13 +121,15 @@ export function update(dt) {
 
 // Đo khung hình; máy yếu thì giảm dần độ phân giải rồi bóng đổ thay vì để giật
 export const perf = { fps: 0, worst: 0, cpu: 0, level: 0 };
+export const settle = () => { warm = bad = 0; };
 let last = 0, n = 0, sum = 0, worst = 0, cpu = 0, bad = 0, warm = 0;
 function measure(raw, ms) {
   n++; sum += raw; cpu += ms; worst = Math.max(worst, raw); if (sum < 1) return;
   const f = n / sum; Object.assign(perf, { fps: f, worst: worst * 1000, cpu: cpu / n }); n = sum = worst = cpu = 0; E.onPerf?.(perf);
-  if (warm++ < 2) return; bad = f < 52 ? bad + 1 : 0;
-  if (bad < 2 || perf.level > 3) return; bad = 0; perf.level++;
-  if (perf.level === 3) for (const w in E.worlds) { const l = E.worlds[w].sun; l.shadow.mapSize.set(1024, 1024); l.shadow.map?.dispose(); l.shadow.map = null; } else { scale *= 0.8; resize(); }
+  if (warm++ < 3) return; bad = f < 50 ? bad + 1 : 0; // bỏ qua lúc mới vào vòng vì máy còn đang nạp cảnh
+  if (bad < 3 || perf.level > 3) return; bad = 0; perf.level++;
+  // Bớt việc khó thấy trước (bóng đổ vẽ cách khung, cỏ thưa hơn), sau cùng mới giảm nét và không bao giờ dưới 72%
+  if (perf.level === 1) renderer.shadowMap.autoUpdate = false; else if (perf.level === 3) { E.lean = true; for (const w in E.worlds) { const l = E.worlds[w].sun; l.shadow.mapSize.set(1024, 1024); l.shadow.map?.dispose(); l.shadow.map = null; } } else { scale *= 0.85; resize(); render(); }
 }
 function loop(now) {
   requestAnimationFrame(loop);

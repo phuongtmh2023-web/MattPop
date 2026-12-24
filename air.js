@@ -14,9 +14,9 @@ export function clouds(list) {
   list.forEach((o, i) => { for (let k = 0; k < n; k++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 1.7, top = rnd(), s = (0.95 - r * 0.28) * (0.75 + rnd() * 0.45); off.push([Math.cos(a) * r * 1.35 * o[3], (top * 0.75 * (1.25 - r * 0.5) - 0.12) * o[3], Math.sin(a) * r * o[3] * 0.8]); const j = i * n + k; c[j * 4 + 3] = s * o[3]; d.set([rnd() * 40, o[4] || 0, 0.25 + top * 0.6], j * 3); } });
   const ca = new T.InstancedBufferAttribute(c, 4); ca.setUsage(T.DynamicDrawUsage); g.setAttribute('c', ca); g.setAttribute('d', new T.InstancedBufferAttribute(d, 3));
   const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: uTime, wet, flash }, vertexShader: 'attribute vec4 c;attribute vec3 d;varying vec2 p;varying vec3 vD;varying float vZ;void main(){p=position.xy;vD=d;vec4 v=viewMatrix*vec4(c.xyz,1.);vZ=-v.z;v.xy+=position.xy*c.w*1.35;v.z+=c.w*.3;gl_Position=projectionMatrix*v;}',
-    fragmentShader: 'varying vec2 p;varying vec3 vD;varying float vZ;uniform float uT,wet,flash;' + FBM + `void main(){float r=length(p);vec2 q=p*1.15+vD.x;float n=fb(q+uT*.02),n2=fb(q+vec2(-.16,.2)+uT*.02);float a=smoothstep(.02,.62,(1.-r)*1.25+(n-.52)*1.7-.12);if(a<.01)discard;
-    float l=clamp(vD.z+p.y*.42-p.x*.16+(n-n2)*1.5,0.,1.);vec3 c=mix(vec3(.55,.66,.78),vec3(1.,.985,.95),l);c=mix(c,mix(vec3(.10,.13,.18),vec3(.40,.45,.52),l),vD.y);c=mix(c,c*vec3(.66,.70,.76),wet*.8);c+=flash*vec3(.5,.55,.7)*(.4+vD.y);c=mix(c,mix(vec3(.80,.90,.94),vec3(.55,.61,.66),wet),smoothstep(26.,120.,vZ)*.75);
-    gl_FragColor=vec4(c,a*.86*smoothstep(1.,.72,r)*smoothstep(4.,13.,vZ));
+    fragmentShader: 'varying vec2 p;varying vec3 vD;varying float vZ;uniform float uT,wet,flash;' + FBM + `void main(){float r=length(p);vec2 q=p*1.15+vD.x;float n=fb(q+uT*.02),n2=fb(q+vec2(-.16,.2)+uT*.02);float a=smoothstep(.0,.07+vZ*.0012,(1.-r)*1.25+(n-.52)*1.15-.24);if(a<.01)discard;
+    float l=clamp(vD.z+p.y*.50-p.x*.22+(n-n2)*.7,0.,1.);vec3 c=mix(vec3(.58,.73,.94),vec3(.80,.89,.99),smoothstep(.34,.40,l));c=mix(c,vec3(1.,.995,.97),smoothstep(.60,.66,l));c=mix(c,mix(vec3(.10,.13,.18),vec3(.40,.45,.52),l),vD.y);c=mix(c,c*vec3(.66,.70,.76),wet*.8);c+=flash*vec3(.5,.55,.7)*(.4+vD.y);c=mix(c,mix(vec3(.70,.88,.97),vec3(.45,.52,.62),wet),smoothstep(26.,120.,vZ)*.75);
+    gl_FragColor=vec4(c,a*smoothstep(4.,13.,vZ));
     #include <colorspace_fragment>
     }` });
   const o = add(new T.Mesh(g, m)); o.frustumCulled = false; o.renderOrder = 3; const p = list.map(o => [o[0], o[2]]);

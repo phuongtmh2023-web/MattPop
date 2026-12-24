@@ -3,7 +3,7 @@
 import * as T from './three.module.min.js';
 import * as M from './models.js';
 
-const O = M.toy(0xf0601c), D = M.toy(0xc23f10), C = M.toy(0xecd9b0), J = M.toy(0x26303a), G = M.toy(0x59656f), base = new T.SphereGeometry(1, 30, 20);
+const O = M.toy(0xf0601c), D = M.toy(0xc23f10), C = M.toy(0xecd9b0), J = M.toy(0x26303a), G = M.toy(0x59656f), base = new T.SphereGeometry(1, 20, 14);
 const blk = {}; // khối giáp bo cạnh: n càng lớn càng vuông; tx, tz vuốt nhỏ dần lên trên
 function sup(n, tx = 0, tz = 0) {
   return (blk[[n, tx, tz]] ||= (() => { const g = base.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const k = (Math.abs(x) ** n + Math.abs(y) ** n + Math.abs(z) ** n) ** (-1 / n); x *= k; y *= k; z *= k; p.setXYZ(i, x * (1 + tx * y), y, z * (1 + tz * y)); } g.computeVertexNormals(); g.userData.keep = true; return g; })());

@@ -61,10 +61,10 @@ export function landMat() {
     s.vertexShader = 'varying vec3 vW,vN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW=position;vN=normal;');
     s.fragmentShader = 'varying vec3 vW,vN;uniform sampler2D dirt,rok;\n' + NS + s.fragmentShader.replace('#include <map_fragment>', `
       vec2 p=vW.xz; vec3 gr=texture2D(map,p*.17).rgb*.62+texture2D(map,p.yx*.071+.3).rgb*.5; gr*=vec3(.93,1.12,.74)*(.72+.6*ns(p*.35)); gr=mix(gr,gr*vec3(1.35,1.15,.6),smoothstep(.55,.85,ns(p*.8+9.))*.5);
-      vec3 w=pow(abs(normalize(vN)),vec3(4.)); w/=w.x+w.y+w.z; vec3 rk=texture2D(rok,vW.zy*.22).rgb*w.x+texture2D(rok,p*.22).rgb*w.y+texture2D(rok,vW.xy*.22).rgb*w.z; float ly=ns(vec2(vW.y*5.+ns(p*.8)*2.,p.y*.25)); rk=rk*mix(vec3(.95,.74,.52),vec3(1.35,1.16,.92),ly)*1.15;
-      float sl=smoothstep(.93,.78,normalize(vN).y+.10*(ns(p*2.6)-.5)); vec3 dr=texture2D(dirt,p*.25).rgb*vec3(1.15,1.,.8); vec3 c=mix(gr,dr,smoothstep(.02,.4,sl)); c=mix(c,rk,smoothstep(.4,.9,sl)); c=mix(c,rk*.55,smoothstep(-1.9,-2.4,vW.y)); diffuseColor.rgb=c;`);
+      vec3 w=pow(abs(normalize(vN)),vec3(4.)); w/=w.x+w.y+w.z; vec3 rk=texture2D(rok,vW.zy*.22).rgb*w.x+texture2D(rok,p*.22).rgb*w.y+texture2D(rok,vW.xy*.22).rgb*w.z; float ly=ns(vec2(vW.y*5.+ns(p*.8)*2.,p.y*.25)); vec3 rk2=texture2D(rok,vW.zy*.83+.3).rgb*w.x+texture2D(rok,p*.83+.3).rgb*w.y+texture2D(rok,vW.xy*.83+.3).rgb*w.z; rk=mix(rk,rk2,.5); rk=mix(rk,rk*rk*2.6,.45); rk=rk*mix(vec3(.95,.74,.52),vec3(1.35,1.16,.92),ly)*1.3; rk=mix(rk,vec3(.16,.23,.07),smoothstep(.62,.85,ns(vec2(p.x+p.y,vW.y)*1.7))*.5*smoothstep(-2.6,-.4,vW.y));
+      float sl=smoothstep(.93,.78,normalize(vN).y+.10*(ns(p*2.6)-.5)); vec3 dr=texture2D(dirt,p*.25).rgb*vec3(1.15,1.,.8); vec3 c=mix(gr,dr,smoothstep(.02,.4,sl)); c=mix(c,rk,smoothstep(.4,.9,sl)); c=mix(c,rk*.72,smoothstep(-1.9,-2.4,vW.y)); diffuseColor.rgb=c;`);
   };
-  m.customProgramCacheKey = () => 'terrain'; return m;
+  m.customProgramCacheKey = () => 'terrain2'; return m;
 }
 export function terrain() {
   const g = new T.PlaneGeometry(96, 88, 210, 165).rotateX(-Math.PI / 2), p = g.attributes.position;
