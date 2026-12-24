@@ -121,7 +121,8 @@ E.onPerf = p => { $('#fps').innerHTML = `<b>${Math.round(p.fps)}</b> hình/giây
 async function play(world, lv) {
   const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l) return; sound.scene(world); E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
   $('#name').textContent = l.t; $('#kind').textContent = `Vòng ${lv + 1}/12 · ${g.name}`;
-  if (!save.seen[world] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[world] = 1; store(); if (me !== session) return; }
+  const seen = world === 'land' ? 'land2' : world; // cách chơi map đất đã đổi nên hiện lại hướng dẫn
+  if (!save.seen[seen] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[seen] = 1; store(); if (me !== session) return; }
   for (;;) {
     clearStage(); reset(); settle(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
     const run = g.run(lv, makeUI(g)); region(); E.snap = true; enter(); const res = await run; if (me !== session) return;
