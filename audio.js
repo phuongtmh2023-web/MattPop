@@ -46,12 +46,14 @@ sound.tick = () => {
   const w = sound.where; noise('birds', w === 'home' ? 0.35 : w === 'land' ? 0.5 : w === 'sky' ? 0.22 * (sound.calm ?? 1) : 0); noise('site', w === 'land' ? 0.3 : 0); noise('deep', w === 'sea' ? 0.7 : 0); noise('bubbles', w === 'sea' ? 0.12 : 0); noise('water', w === 'land' ? 0.35 : w === 'home' ? 0.12 : 0);
 };
 
-export function sfx(kind) {
+export function sfx(kind, k = 1) {
   if (!sound.on()) return; wake(); if (!ac) return;
   try {
     const tone = (f, t, d, type = 'sine', g = 0.14, to = f) => { const o = ac.createOscillator(), a = ac.createGain(), s = ac.currentTime + t; o.type = type; o.frequency.setValueAtTime(f, s); o.frequency.exponentialRampToValueAtTime(to, s + d); a.gain.setValueAtTime(0.0001, s); a.gain.linearRampToValueAtTime(g, s + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, s + d); o.connect(a).connect(fx); o.start(s); o.stop(s + d + 0.02); };
     const R = 0.92 + Math.random() * 0.16;
     if (kind === 'tap') { tone(520 * R, 0, 0.09, 'triangle', 0.1, 700); play('pop', 0.3, 1.2); }
+    if (kind === 'glass') { const g = Math.min(0.2, 0.03 + k * 0.022); tone(3900 * R, 0, 0.045, 'sine', g, 3700); tone(6300 * R, 0, 0.03, 'sine', g * 0.6); tone(2150 * R, 0, 0.07, 'triangle', g * 0.5, 2000); }
+    if (kind === 'curb') { play('drop', Math.min(0.5, 0.08 + k * 0.05), 1.7); tone(900 * R, 0, 0.05, 'triangle', Math.min(0.12, 0.02 + k * 0.012), 500); }
     if (kind === 'off') tone(520 * R, 0, 0.09, 'triangle', 0.1, 360);
     if (kind === 'ring') { tone(988, 0, 0.12, 'triangle', 0.1); tone(1319, 0.08, 0.3, 'triangle', 0.1); play('bell', 0.35, 1.5); }
     if (kind === 'drop') { play('whoosh', 0.55) || tone(900, 0, 0.35, 'sine', 0.1, 300); }

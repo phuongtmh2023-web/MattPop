@@ -110,6 +110,8 @@ kbd{display:inline-block;min-width:24px;padding:0 7px;border-radius:7px;backgrou
 @media (max-height:520px) and (min-aspect-ratio:1/1){#guide figure{width:100%}#guide footer{bottom:-10px}}
 @media (max-height:520px) and (min-aspect-ratio:1/1){#free{bottom:auto!important;top:12px!important;left:12px!important;transform:none!important}}
 #wcard #wB path{fill:#ffd23f}#wT i{font-style:normal;font-weight:800;color:#ffd84f}
+.bi #inst,.deck.bi #inst{left:50%;grid-template-columns:repeat(3,auto);bottom:14px}
+@media (max-aspect-ratio:1/1){.deck.bi #hint{top:64px}}
 /* xây cầu */
 #fly.build #hint{display:block;top:62px}.bridge #inst,.deck.bridge #inst{left:50%;grid-template-columns:repeat(3,auto)}#fly.bridge #deck .alt{background:linear-gradient(#f3fbf7,#cfe5df);box-shadow:0 6px 0 #8fb0a8,0 12px 18px rgba(0,20,30,.35)}
 #bld{position:absolute;left:14px;right:14px;bottom:12px;display:grid;grid-template-columns:auto auto auto 1fr auto;gap:8px 10px;align-items:stretch;pointer-events:none}#bld>*{pointer-events:auto}#bld .cash{padding:8px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--line);line-height:1.25;display:grid;align-content:center;min-width:200px;font-size:15px;font-variant-numeric:tabular-nums}#bld .cash b{font-size:20px}#bld .cash.bad b{color:#ff8a78}#bld .cash i{position:relative;display:block;height:9px;margin:4px 0;border-radius:5px;background:rgba(255,255,255,.2)}#bld .cash u{position:absolute;left:0;top:0;bottom:0;border-radius:5px;transition:width .2s}#bld .cash s{position:absolute;top:-3px;bottom:-3px;width:3px;background:#fff;border-radius:2px}#bld .cash em{font-style:normal;font-size:13px;color:#cdeee6}

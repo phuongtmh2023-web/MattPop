@@ -2,19 +2,19 @@
 import { E, Water, settle, startLoop, clearStage, resize, render, update, sfx, homeBands, tween, ease } from './engine.js';
 import { pending, U } from './models.js';
 import { pilot } from './sky.js';
-import { bridge } from './land.js';
+import { marbles } from './bi.js';
 import { salvage } from './sea.js';
 import { paint } from './home.js';
 import { sound } from './audio.js';
 import { guide, tipsChange } from './guide.js';
 
 const $ = s => document.querySelector(s), el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
-const KEY = 'mattpop2', ORDER = ['sky', 'land', 'sea'], GAMES = { sky: pilot, land: bridge, sea: salvage }, WHERE = { sky: 'Trên trời', land: 'Mặt đất', sea: 'Dưới biển' };
+const KEY = 'mattpop2', ORDER = ['sky', 'land', 'sea'], GAMES = { sky: pilot, land: marbles, sea: salvage }, WHERE = { sky: 'Trên trời', land: 'Mặt đường', sea: 'Dưới biển' };
 const save = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w of ORDER) save.stars[w] ||= []; save.seen ||= {}; if (save.mute) E.sound = false; E.tips = !save.noTips;
+save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w of ORDER) save.stars[w] ||= []; save.seen ||= {}; if (!save.bi) { save.stars.land = []; save.bi = 1; } if (save.mute) E.sound = false; E.tips = !save.noTips;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const total = w => save.stars[w].reduce((a, b) => a + (b || 0), 0), passed = w => { let n = 0; while (n < 12 && save.stars[w][n]) n++; return n; };
-const openMap = i => save.free || i === 0 || passed(ORDER[i - 1]) === 12, openLv = (w, l) => save.free || l <= passed(w);
+const openMap = i => save.free || i === 0 || passed(ORDER[i - 1]) === 12, openLv = (w, l) => !GAMES[w].levels[l]?.soon && (save.free || l <= passed(w));
 const COIN = '<svg class="coinI" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc62b" stroke="#c97900" stroke-width="2"/><path d="M12 6.5l1.7 3.5 3.8.5-2.8 2.6.7 3.8-3.4-1.9-3.4 1.9.7-3.8-2.8-2.6 3.8-.5z" fill="#fff3c4"/></svg>', LOCK = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V8a5 5 0 0110 0v2h1.5v10h-13V10zm2.2 0h5.6V8a2.8 2.8 0 00-5.6 0z"/></svg>';
 const starRow = (n, of = 3) => `<span class="stars" role="img" aria-label="${n} trên ${of} sao">${Array.from({ length: of }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < n ? 'on' : ''}"><path d="M12 2.2l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.4-6 3.4 1.3-6.7-5-4.6 6.8-.8z"/></svg>`).join('')}</span>`;
 
@@ -60,7 +60,7 @@ const SKINS = [['Cam Cua', 0xff6a2a, 0], ['Xanh ngọc', 0x18b8a0, 60], ['Tím n
 const wear = () => paint((E.skin = SKINS[save.skin][1])); wear();
 function openShop() {
   const row = (ic, t, sub, price, on, done) => `<div class="item"><i style="background:${ic}"></i><div><b>${t}</b><span>${sub}</span></div>${done ? `<em>${done}</em>` : `<button type="button" class="buy" data-k="${on}" ${save.coins < price ? 'disabled' : ''}>${price ? COIN + ' ' + price : 'Dùng'}</button>`}</div>`;
-  shop.innerHTML = `<h2>Cửa hàng</h2><p class="bal">${COIN} <b>${save.coins}</b> xu</p>` + row('radial-gradient(circle at 35% 30%,#d8fff4,#22b8a0)', 'Máy đo lực', `Đo thử lực, hoặc xem bản vẽ cầu mẫu. Đang có ${save.tools}.`, 30, 'tool') + SKINS.map((s, i) => row('#' + s[1].toString(16).padStart(6, '0'), 'Màu ' + s[0], 'Sơn khinh khí cầu, xe tải và túi khí', save.own.includes(i) ? 0 : s[2], i, save.skin === i ? 'Đang dùng' : '')).join('') + '<button type="button" class="ghost" id="shopX">Đóng</button>';
+  shop.innerHTML = `<h2>Cửa hàng</h2><p class="bal">${COIN} <b>${save.coins}</b> xu</p>` + row('radial-gradient(circle at 35% 30%,#d8fff4,#22b8a0)', 'Máy đo lực', `Đo thử thiết kế trước khi chạy. Đang có ${save.tools}.`, 30, 'tool') + SKINS.map((s, i) => row('#' + s[1].toString(16).padStart(6, '0'), 'Màu ' + s[0], 'Sơn khinh khí cầu, xe tải và túi khí', save.own.includes(i) ? 0 : s[2], i, save.skin === i ? 'Đang dùng' : '')).join('') + '<button type="button" class="ghost" id="shopX">Đóng</button>';
   for (const b of shop.querySelectorAll('.buy')) b.onclick = () => { const k = b.dataset.k; if (k === 'tool') { save.coins -= 30; save.tools++; } else { const i = +k; if (!save.own.includes(i)) { save.coins -= SKINS[i][2]; save.own.push(i); } save.skin = i; wear(); } sfx('land'); store(); openShop(); if (cur?.map) drawMap(cur.map); }; $('#shopX').onclick = () => shop.close(); if (!shop.open) shop.showModal();
 }
 $('#shopBtn').onclick = () => { sfx('tap'); openShop(); }; $('#mback').onclick = () => { sfx('off'); showHome(); };
@@ -119,9 +119,9 @@ E.onPerf = p => { $('#fps').innerHTML = `<b>${Math.round(p.fps)}</b> hình/giây
 
 // ---------- luồng chơi ----------
 async function play(world, lv) {
-  const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l) return; sound.scene(world); E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
+  const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l || l.soon) return showMap(world); sound.scene(world); E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
   $('#name').textContent = l.t; $('#kind').textContent = `Vòng ${lv + 1}/12 · ${g.name}`;
-  const seen = world === 'land' ? 'land2' : world; // cách chơi map đất đã đổi nên hiện lại hướng dẫn
+  const seen = world === 'land' ? 'land3' : world; // cách chơi map đất đã đổi nên hiện lại hướng dẫn
   if (!save.seen[seen] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[seen] = 1; store(); if (me !== session) return; }
   for (;;) {
     clearStage(); reset(); settle(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
@@ -135,7 +135,7 @@ function showResult(g, lv, res, gain) {
   return new Promise(ok => {
     sfx(res.stars === 3 ? 'win' : res.stars ? 'land' : 'bad'); hud.hidden = true;
     panel.classList.remove('run'); panel.classList.add('over'); body.innerHTML = ''; body.append(el('div', 'bigstars', starRow(res.stars)), el('h2', '', res.head)); if (gain) body.append(el('p', 'gain', `${COIN} +${gain} xu`)); const d = el('details', 'why', `<summary>Cách tính</summary>${res.why}`); d.open = res.stars < 3 && innerHeight > 700; body.append(d, el('details', 'tip', `<summary>Ngoài đời thì sao?</summary><p>${g.real}</p>`));
-    const row = el('div', 'acts'), mk = (c, t, v) => { const x = el('button', c, t); x.type = 'button'; x.onclick = () => ok(v); row.append(x); }; if (res.stars) { mk('go', lv < 11 ? 'Vòng tiếp theo' : 'Hoàn thành map', 'next'); if (res.stars < 3) mk('ghost', 'Chơi lại lấy 3 sao', 'again'); } else mk('go', 'Thử lại với số mới', 'again'); mk('ghost', 'Bản đồ', 'map'); body.append(row); panel.scrollTop = 0; region();
+    const row = el('div', 'acts'), mk = (c, t, v) => { const x = el('button', c, t); x.type = 'button'; x.onclick = () => ok(v); row.append(x); }; if (res.stars) { if (g.levels[lv + 1]?.soon) mk('go', 'Đấu ván nữa', 'again'); else mk('go', lv < 11 ? 'Vòng tiếp theo' : 'Hoàn thành map', 'next'); if (res.stars < 3 && !g.levels[lv + 1]?.soon) mk('ghost', 'Chơi lại lấy 3 sao', 'again'); } else mk('go', g.retry || 'Thử lại với số mới', 'again'); mk('ghost', 'Bản đồ', 'map'); body.append(row); panel.scrollTop = 0; region();
   });
 }
 function finish(w, me) {
