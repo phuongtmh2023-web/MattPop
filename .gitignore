@@ -1,0 +1,6 @@
+node_modules/
+*.log
+/h.jpg
+/sky.jpg
+/land.jpg
+/sea.jpg
