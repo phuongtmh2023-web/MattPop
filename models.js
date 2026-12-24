@@ -17,7 +17,6 @@ const TX = {
   asphalt: tex('asphalt.jpg', 1), dirt: tex('dirt.jpg', 1),
 };
 
-const heroTex = tex('../img/robot-top.webp', 1);
 
 // ---------- vật liệu ----------
 const cache = {};
@@ -98,11 +97,6 @@ export function drone() {
   g.userData.tick = t => ps.forEach((p, i) => (p.rotation.y = t * (i % 2 ? 26 : -26))); return g;
 }
 const PAL = [0xff6257, 0xffc93c, 0x3fc7b7, 0x5a8bff, 0xb06be0];
-export function balloon() { // khí cầu phát sóng
-  const g = new T.Group(), segs = 12;
-  for (let i = 0; i < segs; i++) add(g, keep(new T.SphereGeometry(1.15, 8, 28, (i / segs) * 6.2832, 6.2832 / segs)), toy(i % 2 ? 0xffffff : 0xff6a4d), 0, 0, 0, 1, 1.05, 1);
-  cyl(g, toy(0xffc93c), 0, 1.2, 0, 0.18, 0.1); box(g, metal, 0, -1.6, 0, 0.5, 0.35, 0.5, 0.08); return g;
-}
 export function crate(c = 0xff6a4d) {
   const g = new T.Group(); box(g, toy(0xffd27a), 0, 0.3, 0, 0.6, 0.6, 0.6, 0.07); box(g, toy(c), 0, 0.3, 0, 0.64, 0.62, 0.16, 0.03); box(g, toy(c), 0, 0.3, 0, 0.16, 0.62, 0.64, 0.03); return bake(g, 'cr' + c);
 }
@@ -275,7 +269,6 @@ const put = (p, o, x, z, ry) => { o.position.x = x; o.position.z = z; if (ry !==
 const live = (w, o, f) => { w.tick.push((t, d) => { if (!o.visible || (o.parent && !o.parent.visible)) return; o.userData.tick?.(t, d); f && f(t, d); }); return o; };
 { // đáy biển
   const S = sea.diorama; const tu = put(S, turtle(1.25), 0.4, 0.5); live(sea, tu, t => { tu.position.x = -0.4 + Math.sin(t * 0.35) * 0.8; tu.position.z = 0.8 + Math.sin(t * 0.7) * 0.5; tu.position.y = 0.9 + Math.sin(t) * 0.12; tu.rotation.y = Math.sin(t * 0.35) * -0.4; });
-  const he = put(S, hero(2.3), 0, 0); live(sea, he, t => { he.position.set(-1.9 + Math.sin(t * 0.3) * 0.5, 1.4, -0.9 + Math.cos(t * 0.4) * 0.4); });
   [[-0.6, 2.1, 0xff8a2b], [2.9, 1.8, 0xffd23c], [-2.2, 2, 0x5a8bff]].forEach(([x, z, c], i) => { const f = put(S, fish(c, 0.95), x, z); live(sea, f, t => { const a = t * 0.5 + i * 2.1; f.position.set(x + Math.cos(a) * 0.9, 0.7, z + Math.sin(a) * 0.5); f.rotation.y = -Math.atan2(Math.cos(a) * 0.5, -Math.sin(a) * 0.9); }); });
 }
 { // đồng cỏ
@@ -283,19 +276,6 @@ const live = (w, o, f) => { w.tick.push((t, d) => { if (!o.visible || (o.parent 
   const mk = (o, z, v, off) => { put(S, o, 0, z, v > 0 ? 0 : Math.PI); live(land, o, t => { o.position.x = (((t * v + off) % 16) + 16) % 16 - 8; }); };
   mk(ambulance(), 1.05, 1.5, 7.6); mk(car(0xffc02e), 1.05, 1.5, 13); mk(car(0x3fc7b7), -1.05, -1.2, 9.5); mk(car(0xf2553d), -1.05, -1.2, 2.5);
   put(S, house(0xf2553d, undefined, 1.35), -2.6, -3.6, 0.1); put(S, tree(1.2, 1), 0.6, -3.7); put(S, tree(1, 2), 3, -3.4); put(S, tree(1.15, 0), -3.4, 3.7); put(S, house(0x5a8bff, undefined, 1.3), 1.6, 3.8, -0.1); put(S, tree(0.9, 3), 3.9, 3.6);
-}
-{ // trên trời
-  const S = sky.diorama; const p = put(S, plane(), 0, 0); p.scale.setScalar(0.9); live(sky, p, t => { p.position.set(Math.sin(t * 0.3) * 0.9, 5, 0.6 + Math.sin(t * 0.5) * 0.4); p.rotation.set(Math.sin(t * 0.5) * 0.14, Math.sin(t * 0.4) * 0.12, 0); });
-  const b = put(S, balloon(), 2.9, -1.7); b.scale.setScalar(0.62); const he = put(S, hero(1.7), 0, 0); live(sky, he, t => { he.position.set(-2.6 + Math.sin(t * 0.3 + 0.4) * 0.8, 4.6, 1.5 + Math.sin(t * 0.6) * 0.3); }); live(sky, b, t => { b.position.y = 4 + Math.sin(t * 0.8) * 0.3; });
-}
-
-// Robot người cua: ảnh nhìn từ trên, nằm trong mặt phẳng ngang, đầu hướng về +x
-export function hero(h = 2.1) {
-  const g = new T.Group(), q = new T.PlaneGeometry(h * 353 / 640, h).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2);
-  const m = new T.Mesh(q, new T.MeshStandardMaterial({ map: heroTex, color: 0xcfcfcf, alphaTest: 0.5, side: T.DoubleSide, roughness: 0.9, envMapIntensity: 0.4, emissive: 0xffffff, emissiveMap: heroTex, emissiveIntensity: 0.05 }));
-  m.castShadow = true; g.add(m); g.position.y = 1.1;
-  g.userData.tick = t => { m.position.y = Math.sin(t * 2) * 0.12; m.rotation.x = Math.sin(t * 1.5) * 0.08; m.rotation.y = (g.userData.spin || 0) + Math.sin(t * 1.1) * 0.06; };
-  return g;
 }
 export function road(L, W, dash = true) {
   const g = new T.Group(); const t = TX.asphalt.clone(); t.repeat.set(L / 5, W / 5); t.needsUpdate = true;

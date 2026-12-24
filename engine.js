@@ -1,6 +1,8 @@
 // Lõi: dựng hình, camera, chuyển động theo thời gian, nhãn, chạm, âm thanh.
 import * as T from './three.module.min.js';
 import * as Water from './water.js';
+import { sound, sfx } from './audio.js';
+export { sfx, burner, noise } from './audio.js';
 export { T, Water };
 
 const canvas = document.getElementById('gl');
@@ -17,7 +19,7 @@ export const E = {
   worlds: {}, active: null, home: true, time: 0, dt: 0, zoom: 1, input: null, tweens: [], tickers: [], labels: [],
   area: [13.5, 11], region: null, manual: !!window.__manual, sound: true, root: null,
 };
-window.__E = E;
+window.__E = E; sound.on = () => E.sound;
 
 // ---------- ánh sáng phản chiếu cho đồ chơi bóng ----------
 function makeEnv() {
@@ -105,7 +107,7 @@ export function render() {
 }
 
 export function update(dt) {
-  E.dt = dt; E.time += dt; uTime.value = E.time; Water.update(dt);
+  E.dt = dt; E.time += dt; uTime.value = E.time; sound.tick(dt); Water.update(dt);
   for (const n in E.worlds) if (E.home || E.worlds[n] === E.active) for (const f of E.worlds[n].tick) f(E.time, dt);
   for (const f of [...E.tickers]) f(E.time, dt);
   for (const t of [...E.tweens]) {
@@ -130,7 +132,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const raw = (now - last) / 1000; last = now;
   if (E.manual || document.hidden || raw > 0.5 || raw <= 0) return;
-  const a = performance.now(); update(Math.min(raw, 0.05)); render(); measure(raw, performance.now() - a);
+  const a = performance.now(); if (!E.paused) update(Math.min(raw, 0.05)); render(); measure(raw, performance.now() - a);
 }
 export const startLoop = () => requestAnimationFrame(loop);
 
@@ -236,47 +238,4 @@ export function burst(x, y, z, n = 16, bubble = false) {
   }
   g.position.set(x, y, z);
   tween(0.9, k => ps.forEach(([m, a, b, c]) => { m.position.set(a * k, b * k, c * k); m.scale.setScalar((1 - k) * 1.3 + 0.001); m.rotation.y = k * 6; }), ease.out).then(() => g.removeFromParent());
-}
-
-// ---------- âm thanh tự tổng hợp ----------
-let ac;
-export function sfx(kind) {
-  if (!E.sound) return;
-  try {
-    ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
-    const tone = (f, t, d, type = 'sine', g = 0.14, to = f) => {
-      const o = ac.createOscillator(), a = ac.createGain(), s = ac.currentTime + t;
-      o.type = type; o.frequency.setValueAtTime(f, s); o.frequency.exponentialRampToValueAtTime(to, s + d);
-      a.gain.setValueAtTime(0.0001, s); a.gain.linearRampToValueAtTime(g, s + 0.012); a.gain.exponentialRampToValueAtTime(0.0001, s + d);
-      o.connect(a).connect(ac.destination); o.start(s); o.stop(s + d + 0.02);
-    };
-    if (kind === 'tap') tone(520, 0, 0.09, 'triangle', 0.1, 700);
-    if (kind === 'off') tone(520, 0, 0.09, 'triangle', 0.1, 360);
-    if (kind === 'drop') tone(900, 0, 0.35, 'sine', 0.1, 300);
-    if (kind === 'land') { tone(180, 0, 0.16, 'sine', 0.25, 70); tone(780, 0.03, 0.12, 'triangle', 0.08); }
-    if (kind === 'water') { tone(420, 0, 0.16, 'sine', 0.07, 980); tone(260, 0.03, 0.22, 'sine', 0.05, 520); }
-    if (kind === 'snap') { tone(1400, 0, 0.12, 'square', 0.1, 120); tone(90, 0.02, 0.5, 'sawtooth', 0.14, 40); }
-    if (kind === 'go') { tone(330, 0, 0.14, 'triangle', 0.12); tone(495, 0.1, 0.2, 'triangle', 0.12); }
-    if (kind === 'thunder') { tone(70, 0, 1.6, 'sawtooth', 0.1, 30); tone(46, 0.2, 2, 'triangle', 0.16, 28); }
-    if (kind === 'horn') { tone(392, 0, 0.35, 'square', 0.05); tone(494, 0, 0.35, 'square', 0.05); }
-    if (kind === 'bad') { tone(300, 0, 0.22, 'triangle', 0.14, 210); tone(220, 0.18, 0.3, 'triangle', 0.14, 150); }
-    if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.1, 0.32, 'triangle', 0.13));
-  } catch {}
-}
-
-
-// Tiếng lửa phụt: ồn trắng lọc trầm, bật tắt theo nút đốt
-let fire;
-export function burner(on) {
-  if (!ac || (!fire && !on)) return;
-  if (!fire) { const n = ac.sampleRate * 2, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(), f = ac.createBiquadFilter(); fire = ac.createGain(); s.buffer = buf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 620; fire.gain.value = 0; s.connect(f).connect(fire).connect(ac.destination); s.start(); }
-  fire.gain.setTargetAtTime(on && E.sound ? 0.16 : 0, ac.currentTime, 0.06);
-}
-
-// Tiếng nền liên tục (gió, mưa): ồn trắng qua bộ lọc, chỉnh to nhỏ mượt
-const nz = {};
-export function noise(name, g, f = 400, type = 'lowpass') {
-  if (!ac || (!nz[name] && g <= 0)) return; let o = nz[name];
-  if (!o) { const n = ac.sampleRate * 3, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); o = nz[name] = { f: ac.createBiquadFilter(), g: ac.createGain() }; s.buffer = buf; s.loop = true; o.f.type = type; o.g.gain.value = 0; s.connect(o.f).connect(o.g).connect(ac.destination); s.start(); }
-  o.g.gain.setTargetAtTime(E.sound ? g : 0, ac.currentTime, 0.25); o.f.frequency.setTargetAtTime(f, ac.currentTime, 0.25);
 }

@@ -2,7 +2,7 @@
 import { T, E, Water, uTime, wait, label, burst, sfx, burner } from './engine.js';
 import * as M from './models.js';
 import { pick, N, why, add, side, robot, seg, tube, waterMat, sheet, sm, NS, MX, Q, S, P3 } from './stage.js';
-import { crab } from './sky.js';
+import { robo } from './robo.js';
 import { cockpit } from './drive.js';
 
 // 1 m = K đơn vị cảnh; mặt nước ở y = 0, độ sâu là y âm. Khối lượng tính bằng tấn, thể tích bằng m³, lực bằng kN.
@@ -43,7 +43,7 @@ function submarine() { // mũi hướng về +x, dài khoảng 5 m
   const g = new T.Group(), hull = new T.Group(), y = M.toy(E.skin), c = M.toy(0xffe3bd), d = M.toy(0x2b4a55); g.add(hull);
   M.ball(hull, y, 0, 0, 0, 1.02, 0.46, 0.46); M.cyl(hull, c, 0.1, 0, 0, 0.462, 0.1, 0, Math.PI / 2); M.cyl(hull, c, -0.42, 0, 0, 0.425, 0.08, 0, Math.PI / 2); M.box(hull, y, -0.95, 0.24, 0, 0.3, 0.42, 0.06, 0.03); M.box(hull, y, -0.95, 0, 0, 0.3, 0.05, 0.8, 0.02); M.box(hull, d, 0, -0.46, 0, 1, 0.08, 0.5, 0.03); M.cyl(hull, d, -0.3, 0.52, 0, 0.05, 0.3); M.box(hull, d, -0.24, 0.66, 0, 0.18, 0.08, 0.1, 0.02);
   for (const s of [-1, 1]) { M.ball(hull, y, 0.95, -0.24, s * 0.34, 0.22, 0.07, 0.07); M.ball(hull, y, 1.2, -0.24, s * 0.3, 0.14, 0.09, 0.08); M.ball(hull, c, 1.35, -0.2, s * 0.26, 0.09, 0.035, 0.04); M.ball(hull, c, 1.34, -0.29, s * 0.26, 0.08, 0.03, 0.04); for (const x of [-0.15, -0.6]) M.cyl(hull, d, x, 0.05, s * 0.4, 0.1, 0.1, Math.PI / 2); } M.bake(hull, 'sub' + E.skin);
-  const p = crab(); p.position.set(0.4, 0.2, 0.02); p.rotation.y = 0.9; p.scale.setScalar(1.7); g.add(p); const dome = new T.Mesh(new T.SphereGeometry(0.47, 32, 20), new T.MeshPhysicalMaterial({ color: 0xc8f4ff, transparent: true, opacity: 0.28, roughness: 0.03, clearcoat: 1, depthWrite: false })); dome.position.set(0.4, 0.4, 0); g.add(dome);
+  const p = robo(0.92); p.position.set(0.4, -0.25, 0.02); p.rotation.y = 0.9; g.add(p); const dome = new T.Mesh(new T.SphereGeometry(0.47, 32, 20), new T.MeshPhysicalMaterial({ color: 0xc8f4ff, transparent: true, opacity: 0.28, roughness: 0.03, clearcoat: 1, depthWrite: false })); dome.position.set(0.4, 0.4, 0); g.add(dome);
   const prop = new T.Group(); prop.position.x = -1.12; g.add(prop); for (let i = 0; i < 3; i++) { const b = M.box(prop, M.toy(0xffc02e), 0, 0, 0, 0.05, 0.56, 0.12, 0.02); b.rotation.x = (i * Math.PI) / 3; }
   return { g, prop };
 }

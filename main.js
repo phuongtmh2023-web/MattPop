@@ -4,11 +4,14 @@ import { pending, U } from './models.js';
 import { pilot } from './sky.js';
 import { bridge } from './land.js';
 import { salvage } from './sea.js';
+import { paint } from './home.js';
+import { sound } from './audio.js';
+import { guide, tipsChange } from './guide.js';
 
 const $ = s => document.querySelector(s), el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
 const KEY = 'mattpop2', ORDER = ['sky', 'land', 'sea'], GAMES = { sky: pilot, land: bridge, sea: salvage }, WHERE = { sky: 'Trên trời', land: 'Mặt đất', sea: 'Dưới biển' };
 const save = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w of ORDER) save.stars[w] ||= []; if (save.mute) E.sound = false;
+save.stars ||= {}; save.coins ??= 40; save.tools ??= 2; save.own ||= [0]; save.skin ??= 0; for (const w of ORDER) save.stars[w] ||= []; save.seen ||= {}; if (save.mute) E.sound = false; E.tips = !save.noTips;
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 const total = w => save.stars[w].reduce((a, b) => a + (b || 0), 0), passed = w => { let n = 0; while (n < 12 && save.stars[w][n]) n++; return n; };
 const openMap = i => save.free || i === 0 || passed(ORDER[i - 1]) === 12, openLv = (w, l) => save.free || l <= passed(w);
@@ -32,11 +35,11 @@ function layoutHome() {
   homeBands().forEach((b, i) => Object.assign(cards[i].style, { left: b.x + 'px', top: (b.tall ? b.view.y : 0) + 'px', width: b.w + 'px', height: (b.tall ? innerHeight - E.head : innerHeight * 3) / 3 + 'px', paddingTop: b.tall ? 0 : E.head + 'px' }));
 }
 const screen = n => { home.hidden = n !== 'home'; $('#map').hidden = n !== 'map'; game.hidden = n !== 'game'; document.body.classList.toggle('playing', n === 'game'); };
-function showHome() { session++; cur = null; clearStage(); reset(); E.home = true; E.active = null; screen('home'); drawHome(); for (const n in E.worlds) { E.worlds[n].diorama.visible = true; E.worlds[n].diorama.scale.setScalar(1); } }
+function showHome() { session++; cur = null; clearStage(); reset(); E.home = true; E.active = null; screen('home'); sound.scene('sky', true); drawHome(); for (const n in E.worlds) { E.worlds[n].diorama.visible = true; E.worlds[n].diorama.scale.setScalar(1); } }
 
 // ---------- bản đồ 12 vòng ----------
 function showMap(w, fresh = -1) {
-  session++; cur = { map: w }; clearStage(); reset(); E.home = false; E.active = E.worlds[w]; E.active.fit = null; E.active.diorama.visible = innerWidth > innerHeight; E.active.diorama.rotation.y = 0; E.active.diorama.scale.setScalar(w === 'land' ? 1 : 0.6); E.area = innerWidth > innerHeight ? [17, 9] : [7, 13]; E.region = null; E.snap = true; screen('map');
+  session++; cur = { map: w }; clearStage(); reset(); sound.scene(w); E.home = false; E.active = E.worlds[w]; E.active.fit = null; E.active.diorama.visible = innerWidth > innerHeight; E.active.diorama.rotation.y = 0; E.active.diorama.scale.setScalar(w === 'land' ? 1 : 0.6); E.area = innerWidth > innerHeight ? [17, 9] : [7, 13]; E.region = null; E.snap = true; screen('map');
   $('#mname').textContent = `Map ${ORDER.indexOf(w) + 1}: ${GAMES[w].name}`; $('#mkind').textContent = GAMES[w].kind; drawMap(w, fresh); replay(veil, 'open');
 }
 function drawMap(w, fresh = -1) {
@@ -54,10 +57,10 @@ addEventListener('resize', layoutMap);
 
 // ---------- cửa hàng ----------
 const SKINS = [['Cam Cua', 0xff6a2a, 0], ['Xanh ngọc', 0x18b8a0, 60], ['Tím nho', 0x8a5be0, 120], ['Vàng kim', 0xffb400, 250]], shop = $('#shop');
-const wear = () => (E.skin = SKINS[save.skin][1]); wear();
+const wear = () => paint((E.skin = SKINS[save.skin][1])); wear();
 function openShop() {
   const row = (ic, t, sub, price, on, done) => `<div class="item"><i style="background:${ic}"></i><div><b>${t}</b><span>${sub}</span></div>${done ? `<em>${done}</em>` : `<button type="button" class="buy" data-k="${on}" ${save.coins < price ? 'disabled' : ''}>${price ? COIN + ' ' + price : 'Dùng'}</button>`}</div>`;
-  shop.innerHTML = `<h2>Cửa hàng</h2><p class="bal">${COIN} <b>${save.coins}</b> xu</p>` + row('radial-gradient(circle at 35% 30%,#d8fff4,#22b8a0)', 'Máy đo lực', `Đo thử thiết kế trước khi chạy. Đang có ${save.tools}.`, 30, 'tool') + SKINS.map((s, i) => row('#' + s[1].toString(16).padStart(6, '0'), 'Màu ' + s[0], 'Sơn máy bay, xe tải và túi khí', save.own.includes(i) ? 0 : s[2], i, save.skin === i ? 'Đang dùng' : '')).join('') + '<button type="button" class="ghost" id="shopX">Đóng</button>';
+  shop.innerHTML = `<h2>Cửa hàng</h2><p class="bal">${COIN} <b>${save.coins}</b> xu</p>` + row('radial-gradient(circle at 35% 30%,#d8fff4,#22b8a0)', 'Máy đo lực', `Đo thử thiết kế trước khi chạy. Đang có ${save.tools}.`, 30, 'tool') + SKINS.map((s, i) => row('#' + s[1].toString(16).padStart(6, '0'), 'Màu ' + s[0], 'Sơn khinh khí cầu, xe tải và túi khí', save.own.includes(i) ? 0 : s[2], i, save.skin === i ? 'Đang dùng' : '')).join('') + '<button type="button" class="ghost" id="shopX">Đóng</button>';
   for (const b of shop.querySelectorAll('.buy')) b.onclick = () => { const k = b.dataset.k; if (k === 'tool') { save.coins -= 30; save.tools++; } else { const i = +k; if (!save.own.includes(i)) { save.coins -= SKINS[i][2]; save.own.push(i); } save.skin = i; wear(); } sfx('land'); store(); openShop(); if (cur?.map) drawMap(cur.map); }; $('#shopX').onclick = () => shop.close(); if (!shop.open) shop.showModal();
 }
 $('#shopBtn').onclick = () => { sfx('tap'); openShop(); }; $('#mback').onclick = () => { sfx('off'); showHome(); };
@@ -92,6 +95,7 @@ function makeUI(g) {
       out.innerHTML = fmt(val); b.append(mk(-1, 'Bớt'), out, mk(1, 'Thêm')); ctl.append(b); return o;
     },
     choice({ label, items, val, on }) { const b = el('div', 'choice', `<span>${label}</span>`), r = el('div', 'seg'); items.forEach(([v, t]) => { const x = el('button', '', t); x.type = 'button'; x.setAttribute('aria-pressed', v === val); x.onclick = () => { [...r.children].forEach(c => c.setAttribute('aria-pressed', c === x)); on(v); sfx('tap'); }; r.append(x); }); b.append(r); ctl.append(b); },
+    put(e) { ctl.append(e); region(); },
     shop(t) { ctl.append(el('p', 'shopT', t)); },
     tool(fn, name = 'Dùng máy đo lực') { const x = el('button', 'ghost tool'), d = () => { x.innerHTML = `${name} <small>(còn ${save.tools})</small>`; x.disabled = !save.tools; }; x.type = 'button'; d(); const n = el('p', 'note'); n.hidden = true; x.onclick = () => { if (!save.tools) return; save.tools--; store(); sfx('tap'); n.hidden = false; n.textContent = fn(); d(); }; ctl.append(x, n); },
     note(t) { ctl.append(el('p', 'note', t)); },
@@ -115,8 +119,9 @@ E.onPerf = p => { $('#fps').innerHTML = `<b>${Math.round(p.fps)}</b> hình/giây
 
 // ---------- luồng chơi ----------
 async function play(world, lv) {
-  const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l) return; E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
+  const me = ++session, g = GAMES[world], l = g.levels[lv]; if (!l) return; sound.scene(world); E.home = false; E.active = E.worlds[world]; E.active.fit = null; screen('game');
   $('#name').textContent = l.t; $('#kind').textContent = `Vòng ${lv + 1}/12 · ${g.name}`;
+  if (!save.seen[world] && !E.manual) { clearStage(); reset(); panel.classList.add('away'); await guide(world); panel.classList.remove('away'); save.seen[world] = 1; store(); if (me !== session) return; }
   for (;;) {
     clearStage(); reset(); cur = { world, lv }; nudge = null; panel.classList.remove('run', 'over'); panel.classList.toggle('bossy', !!l.boss);
     const run = g.run(lv, makeUI(g)); region(); E.snap = true; enter(); const res = await run; if (me !== session) return;
@@ -135,12 +140,13 @@ function showResult(g, lv, res, gain) {
 function finish(w, me) {
   const i = ORDER.indexOf(w), nx = ORDER[i + 1], ok = passed(w) === 12; cur = { map: w }; body.innerHTML = ''; panel.classList.add('over'); body.append(el('div', 'bigstars', `<span class="sum">${starRow(1, 1)} ${total(w)}/36</span>`), el('h2', '', !ok ? 'Xong vòng cuối! Còn vài vòng trước chưa qua.' : nx ? `Phá đảo map ${i + 1}! Map ${WHERE[nx].toLowerCase()} đã mở.` : 'Bạn đã phá đảo cả ba map của MattPop!'), el('p', 'mission', GAMES[w].real)); const row = el('div', 'acts'), a = el('button', 'go', ok && nx ? 'Sang map ' + WHERE[nx].toLowerCase() : 'Về bản đồ'); a.onclick = () => { sfx('go'); if (ok && nx) showMap(nx); else showMap(w); }; row.append(a); body.append(row); if (me === session) sfx('win');
 }
+for (const b of document.querySelectorAll('.help')) b.onclick = () => { sfx('tap'); guide(E.active.name, 'Đã hiểu'); }; tipsChange(v => { save.noTips = !v; store(); });
 $('#back').onclick = () => { sfx('off'); showMap(E.active.name); };
 for (const b of document.querySelectorAll('.mute')) b.onclick = () => { E.sound = !E.sound; save.mute = !E.sound; store(); muteUI(); sfx('tap'); };
 const muteUI = () => document.querySelectorAll('.mute').forEach(b => { b.setAttribute('aria-pressed', !E.sound); b.setAttribute('aria-label', E.sound ? 'Tắt âm thanh' : 'Bật âm thanh'); }); muteUI();
 
 let loaded = 0; pending.forEach(p => p.then(() => { loaded++; $('#fill').style.transform = `scaleX(${loaded / pending.length})`; }));
 await Promise.all([...pending, Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 2500))])]); resize();
-window.__play = play;
+window.__play = play; window.__guide = guide;
 const start = d => { showHome(); if (GAMES[d?.world]?.levels[d.lv]) play(d.world, d.lv); else if (GAMES[d?.map]) showMap(d.map); $('#boot').classList.add('bye'); setTimeout(() => $('#boot').remove(), 500); window.__ready = 1; if (!E.manual) startLoop(); };
 window.claude?.hot?.snapshot?.(() => cur || {}); if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data);

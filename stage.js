@@ -1,6 +1,8 @@
 // Đồ dùng chung cho ba map nhìn từ bên hông: góc máy, địa hình, mặt nước, rừng, robot, dây.
 import { T, E, Water, uTime } from './engine.js';
 import * as M from './models.js';
+import { robo } from './robo.js';
+import { grove, breeze } from './nature.js';
 
 export const pick = a => a[Math.floor(Math.random() * a.length)];
 export const N = (x, d = 1) => x.toLocaleString('vi-VN', { maximumFractionDigits: d });
@@ -38,13 +40,9 @@ export function waterMat(deep, shallow, opacity, flow, shore) {
 }
 export const sheet = (w, d, y, z, mat, sx = 130, sz = 70) => { const o = add(new T.Mesh(new T.PlaneGeometry(w, d, sx, sz).rotateX(-Math.PI / 2), mat)); o.position.set(0, y, z); o.receiveShadow = true; o.frustumCulled = false; return o; };
 
-let robotTex;
-export function robot(x, y, z, h = 2.4) { // robot người cua đứng xem, luôn quay mặt về máy quay
-  robotTex ||= Object.assign(new T.TextureLoader().load('./img/robot.webp'), { colorSpace: T.SRGBColorSpace });
-  const i = document.getElementById('bot'), k = i?.naturalWidth ? i.naturalWidth / i.naturalHeight : 0.7;
-  const o = add(new T.Mesh(new T.PlaneGeometry(h * k, h).translate(0, h / 2, 0), new T.MeshStandardMaterial({ map: robotTex, alphaTest: 0.5, side: T.DoubleSide, roughness: 1, envMapIntensity: 0.7 })));
-  o.castShadow = true; o.position.set(x, y, z); o.rotation.x = -(Math.PI / 2 - E.tilt) * 0.7; const s = { o, joy: 0 };
-  E.tickers.push(t => { o.position.y = y + Math.abs(Math.sin(t * 7)) * 0.5 * s.joy; o.scale.y = 1 + Math.sin(t * 2.2) * 0.012; }); return s;
+export function robot(x, y, z, h = 2.4) { // robot người cua đứng xem, quay mặt về máy quay
+  const o = add(robo(h)); o.position.set(x, y, z); o.rotation.y = x < 0 ? 0.35 : -0.35; const s = { o, joy: 0 };
+  E.tickers.push((t, dt) => o.userData.act(t, dt, { pose: Math.sin(t * 0.35) > 0.75 ? 'wave' : 'idle', joy: s.joy })); return s;
 }
 export const tube = new T.CylinderGeometry(1, 1, 1, 10); tube.userData.keep = true;
 export const V = new T.Vector3(), Q = new T.Quaternion(), S = new T.Vector3(), UP = new T.Vector3(0, 1, 0), MX = new T.Matrix4(), P3 = new T.Vector3();
@@ -82,12 +80,9 @@ export function terrain() {
   return h;
 }
 function forest(h) { // rừng cây gộp thành vài lệnh vẽ, ngả theo gió
-  const o = new T.Object3D(), list = [[], [], [], []]; let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const list = [[], [], [], []]; let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 900 && list.flat().length < 190; i++) { const x = (rnd() - 0.5) * 60, z = 7.5 - rnd() * 36; if (bankAt(x, z) < 1.1 || Math.abs(z) < 2.6 || (z > 0 && Math.abs(x) < 9.6)) continue; list[i % 4].push([x, h(x, z), z, 0.75 + rnd() * 0.75, rnd() * 6]); }
-  list.forEach((l, k) => {
-    const src = M.tree(1, k, true).children[0], mat = src.material.clone(); mat.clearcoat = 0.15; mat.roughness = 0.65; mat.onBeforeCompile = s => { s.uniforms.uT = uTime; s.uniforms.uG = gust; s.vertexShader = 'uniform float uT,uG;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float b=position.y*position.y*(.012+.09*uG); transformed.x+=b*(1.+.6*sin(uT*(1.7+2.*uG)+instanceMatrix[3].x*1.3+instanceMatrix[3].z));'); }; mat.customProgramCacheKey = () => 'tree';
-    const m = add(new T.InstancedMesh(src.geometry, mat, l.length)); l.forEach(([x, y, z, s, a], i) => { o.position.set(x, y - 0.05, z); o.rotation.y = a * 0.12; o.scale.setScalar(s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-  });
+  grove(list.flat().map(([x, y, z, s, a]) => [x, y - 0.03, z, s * 1.12, a])); E.tickers.push((t, dt) => { breeze.value += (0.15 + gust.value * 1.1 - breeze.value) * Math.min(1, dt * 3); });
 }
 export const gust = { value: 0 };
 
