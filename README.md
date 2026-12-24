@@ -7,8 +7,8 @@ Game toán học 3D chạy trên trình duyệt. Mỗi màn là một vấn đ�
 ## Ba map
 
 1. **Trên trời, phi công khinh khí cầu:** tự lái theo thời gian thực. W đốt lửa để lên, S xả khí để xuống, A và D bật quạt đẩy trái phải (điện thoại có nút). Quạt yếu hơn gió, nên vẫn phải chọn tầng gió và cộng vectơ. Gió giật từng cơn, mạnh dần theo vòng và theo độ cao; có vòng mưa làm vải ngấm nước, khí nguội nhanh. Ném dây neo (Pythagoras), thả kiện hàng có dù bị gió cuốn, đón khách, tránh mây dông. Vòng 2, 5, 7, 9, 11 phải tự chọn khách hoặc hàng: nhìn dáng ước lượng, cân người chưa chắc, tính tải còn chở được. Quạt A/D là phần thêm cho dễ chơi, khinh khí cầu thật không có.
-   **Vòng thử mới, phóng máy bay giấy:** nút vàng ở dưới bản đồ map trời. Đọc gió qua áo phơi, cờ, khói rồi chọn lúc phóng; tự lái máy bay qua xóm nhỏ, mượn khí nóng trên mái tôn để tới sân đích. Lực nâng, lực cản, hụt cánh và gió đều tính theo thời gian thực.
-2. **Mặt đường, vua bắn bi (đang có vòng 1 để chơi thử):** bắn bi ve trong vòng phấn với robot cua. Bi lăn, trượt, xoáy và va chạm theo vật lý thật; đếm ô phấn và dùng Pythagoras để ước khoảng cách, dùng góc phản xạ để bắn dội vỉa hè. Bản xây cầu cũ nằm trong lịch sử git.
+   **Vòng thử, phóng máy bay giấy (5 vòng):** nhãn vở ở dưới bản đồ map trời. Đọc lịch gió, áo phơi, cờ và khói rồi chọn lúc phóng; tự lái qua xóm nhỏ, mượn khí nóng trên mái tôn để tới sân đích. Vòng sau gió xuôi ngắn hơn, gió ngược dài hơn, ít mái nóng và ít gợi ý hơn.
+2. **Mặt đường, vua bắn bi (đang có 5 vòng để chơi thử):** đấu bi ve với robot cua theo hai kiểu chơi ngày xưa. Bi biển: hất bi ra khỏi vòng phấn. Bi lỗ: vào đủ lỗ rồi mới có quyền ăn, hết bi là thua. Bi lăn, trượt, xoáy, va chạm và rơi lỗ theo vật lý thật; đếm ô phấn và dùng Pythagoras để ước khoảng cách, dùng góc phản xạ để bắn dội. Bản xây cầu cũ nằm trong lịch sử git.
 3. **Dưới biển, thợ trục vớt:** tự lái tàu ngầm: lấy nước vào để chìm, dùng khí nén đẩy nước ra để nổi. Định luật Archimedes, khí bị nén ở nước sâu, túi khí nở ra khi lên cao, dòng chảy, nước mặn.
 
 ## Chạy thử trên máy
@@ -24,6 +24,7 @@ Cần một máy chủ tĩnh vì game dùng ES module: `npx http-server .`, rồ
 - `air.js`: hình gió, mây, mưa, lá bay, ống gió của map trời.
 - `sky.js`, `bi.js`, `sea.js`: ba map. Mảng `LV` ở đầu mỗi tệp mô tả 12 vòng.
 - `marble.js`: vật lý bi ve và cách robot chọn nước đi, không dính tới đồ họa. `node dev/marble.mjs` để kiểm tra.
+- `tuoitho.css`: lớp giao diện tuổi thơ (giấy ô ly, nhãn vở, nút nắp chai, bảng phấn, thước kẻ), nạp sau `style.css`.
 - `giay.js`, `xom.js`, `paper.js`: vòng thử máy bay giấy, cảnh xóm nhỏ, và phần vật lý không dính đồ họa. `node dev/paper.mjs` để kiểm tra.
 - `models.js`: đồ chơi 3D và cảnh màn hình chính. `main.js`: giao diện, bản đồ vòng, xu, cửa hàng.
 - `guide.js`: bảng hướng dẫn có hình, tự mở lần đầu vào mỗi map, mở lại bằng nút dấu hỏi.

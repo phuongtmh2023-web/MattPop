@@ -21,15 +21,19 @@ export const POLES = [[5, -6], [5, -34], [5, -62], [-5, -62]], WIRE = 5.6, SAG =
 export const HEAT = [{ x: -8.6, z: -31, r: 4.8, w: 3 }, { x: 6.8, z: -74, r: 4.8, w: 3 }];
 
 // ---------- gió: từng đợt nối nhau theo nhịp đọc được, chuyển đợt trong hơn một giây ----------
-const BLOWS = [['xuoi', 0, -3.6, 9], ['lang', 0, 0, 1.6], ['trai', -2.3, 0, 5.5], ['lang', 0, 0, 1.6], ['nguoc', 0, 2.8, 6.5], ['lang', 0, 0, 1.6], ['phai', 2.3, 0, 5.5], ['lang', 0, 0, 1.6]], CYCLE = BLOWS.reduce((a, b) => a + b[3], 0);
+// mỗi vòng có một lịch gió và số mái tôn nóng riêng, đặt bằng course()
+let BLOWS = [['xuoi', 0, -3.6, 9], ['lang', 0, 0, 1.6], ['trai', -2.3, 0, 5.5], ['lang', 0, 0, 1.6], ['nguoc', 0, 2.8, 6.5], ['lang', 0, 0, 1.6], ['phai', 2.3, 0, 5.5], ['lang', 0, 0, 1.6]], CYCLE = BLOWS.reduce((a, b) => a + b[3], 0); export const cyc = () => CYCLE;
+export function course({ xuoi, ngang, nguoc, hot }) { const L = (s = 1.4) => ['lang', 0, 0, s]; BLOWS = [['xuoi', 0, -xuoi[0], xuoi[1]], L(), ['trai', -ngang[0], 0, ngang[1]], L(), ['nguoc', 0, nguoc[0], nguoc[1]], L(), ['phai', ngang[0], 0, ngang[1]], L()]; CYCLE = BLOWS.reduce((a, b) => a + b[3], 0); HEAT.forEach((h, i) => (h.w = hot[i])); }
 export function wind(t) { // gió ở ngang mái nhà, [sang phải, về phía sau]
   let u = ((t % CYCLE) + CYCLE) % CYCLE, i = 0; while (u > BLOWS[i][3]) u -= BLOWS[i++][3]; const b = BLOWS[i], p = BLOWS[(i + BLOWS.length - 1) % BLOWS.length], k = sm(0, 1.2, u), f = 1 + 0.07 * Math.sin(t * 2.3) + 0.05 * Math.sin(t * 5.1);
   return { x: (p[1] + (b[1] - p[1]) * k) * f, z: (p[2] + (b[2] - p[2]) * k) * f, name: k > 0.5 ? b[0] : p[0] };
 }
+// các đợt gió sắp tới: [{ name, t: còn bao lâu nữa thì tới, s: kéo dài mấy giây, v: tốc độ }], đợt đang thổi có t = 0
+export function ahead(t, n) { let u = ((t % CYCLE) + CYCLE) % CYCLE, i = 0; while (u > BLOWS[i][3]) u -= BLOWS[i++][3]; const o = []; let q = -u; for (let k = 0; o.length < n; k++) { const b = BLOWS[(i + k) % BLOWS.length]; if (b[0] !== 'lang') o.push({ name: b[0], t: Math.max(0, q), s: b[3] + Math.min(0, q), v: Math.hypot(b[1], b[2]) }); q += b[3]; } return o; }
 // gió sát đất yếu hơn gió trên cao
 export const shear = y => 0.45 + 0.55 * sm(0, 8, y);
 export const heatAt = (h, x, y, z, w) => { const u = Math.max(0, y - 4) * 0.28, d = Math.hypot(x - h.x - w.x * u, z - h.z - w.z * u); return h.w * Math.exp(-((d / h.r) ** 2)) * sm(2.5, 5.5, y) * (1 - sm(15, 21, y)); };
-export function air(t, x, y, z) { const w = wind(t), k = shear(y); return { x: w.x * k, y: HEAT.reduce((s, h) => s + heatAt(h, x, y, z, w), 0), z: w.z * k }; }
+export function air(t, x, y, z) { const w = wind(t), k = shear(y); return { x: w.x * k, y: HEAT.reduce((s, h) => s + (h.w && heatAt(h, x, y, z, w)), 0), z: w.z * k }; }
 
 // ---------- máy bay ----------
 export const plane = () => ({ f: WING, x: START[0], y: START[1], z: START[2], vx: 0, vy: 0, vz: 0, roll: 0, c: WING.cl, V: 0, up: 0, on: true, t: 0, top: START[1], heat: 0 });
@@ -63,6 +67,15 @@ export function crash(p) {
 export const miss = p => Math.hypot(p.x - GOAL[0], p.z - GOAL[1]);
 export const stars = (d, how) => (how !== 'dat' ? 0 : d <= 2 ? 3 : d <= 5 ? 2 : d <= YARD ? 1 : 0);
 
+// ---------- năm vòng: gió xuôi ngắn dần, gió ngược dài và mạnh dần, mái tôn nóng ít dần ----------
+export const COURSES = [
+  { xuoi: [4, 13], ngang: [1.5, 4], nguoc: [1.8, 4.5], hot: [3.4, 3.4] },
+  { xuoi: [3.8, 10], ngang: [2.3, 5], nguoc: [3.2, 7.5], hot: [3, 3] },
+  { xuoi: [4.4, 9], ngang: [2.4, 4.5], nguoc: [3.8, 10], hot: [3, 0] },
+  { xuoi: [4.6, 8], ngang: [3.2, 4.5], nguoc: [4.2, 12], hot: [2.8, 0] },
+  { xuoi: [5, 7], ngang: [3.4, 4.5], nguoc: [4.6, 14], hot: [2.6, 0] },
+];
+
 // ---------- máy bay tự lái, dùng để kiểm tra độ khó ----------
 export function pilot(p, t, o) { // o: { via: [chỉ số mái tôn sẽ ghé], skill 0..1, n }
   const turn = Math.atan2(p.vx, -p.vz), go = o.via.find(i => p.z > HEAT[i].z - 1 && !(o.done ||= {})[i]), h = go === undefined ? null : HEAT[go]; if (h && p.y > 14) o.done[go] = 1;
@@ -71,7 +84,6 @@ export function pilot(p, t, o) { // o: { via: [chỉ số mái tôn sẽ ghé], 
   const r = reach(p, t, turn), over = miss({ x: p.x, z: p.z }) - Math.hypot(r.x - p.x, r.z - p.z); let v = 0; if (!h && over < -1) v = Math.max(-0.75, over * 0.09); return [cl(e * 1.8, -1, 1), v];
 }
 export function fly({ t0 = 0, speed, turn = 0, via = [], skill = 1, n = 0 }) { const p = plane(), o = { via, skill, n }; toss(p, speed ?? WING.v * 1.15, turn); let t = t0, how = ''; while (!(how = crash(p)) && p.t < 90) { const [u, v] = pilot(p, t, o); step(p, t, u, v); t += H; } return { how, d: miss(p), t: p.t, z: p.z, top: p.top, s: stars(miss(p), how) }; }
-export const CYC = CYCLE;
 // cây dừa [x, z, cao] và cây ở rìa xóm, cũng va chạm thật
 export const PALMS = [[-5.7, -40, 6.4], [6, -86, 6], [-15.5, -61, 6.8], [5.6, -41.5, 5.6], [-10.5, -118, 6.6], [16.5, -62, 6.2]];
 for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1; TREES.push([s * (20 + ((i * 7.7) % 9)), 4 - i * 5.9 - (i % 3), 3 + ((i * 3.1) % 1.8)]); }

@@ -28,3 +28,9 @@ export function cockpit({ pads, inst, view, tilt = 0.12, map = true }) {
   const old = E.undo; E.undo = () => { old?.(); me.stop(); E.fly = null; E.sim = null; cam.fov = fov; fly.remove(); panel.classList.remove('away'); off.splice(0).forEach(f => f()); };
   return me;
 }
+// Thanh lực hình thước kẻ học sinh: giữ nút thì kim chạy lên rồi chạy về, thả ra là lấy lực đang chỉ
+export function ruler(fly, { from = 0, max, unit, step = 1, name = 'Lực' }) {
+  const o = document.createElement('div'), n = Math.round((max - from) / step), P = v => ((v - from) / (max - from)) * 100; o.id = 'ruler'; o.innerHTML = `<b>${name}</b><div class="rl"><s></s>${Array.from({ length: n * 5 + 1 }, (_, i) => `<i class="${i % 5 ? '' : 'big'}" style="left:${(i / (n * 5)) * 100}%">${i % 5 ? '' : `<em>${+(from + (i / 5) * step).toFixed(1)}</em>`}</i>`).join('')}<u></u></div><output></output>`; fly.append(o);
+  const s = o.querySelector('s'), u = o.querySelector('u'), out = o.querySelector('output'); let t = -1;
+  return { el: o, set(v) { s.style.width = u.style.left = P(v) + '%'; out.textContent = v.toLocaleString('vi-VN', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' ' + unit; }, press() { t = 0; }, cancel() { t = -1; o.classList.remove('hot'); }, get on() { return t >= 0; }, tick(dt, k = 1.5) { t += dt / k; o.classList.add('hot'); const q = 1 - Math.abs(1 - (t % 2)); return from + (max - from) * q; } };
+}

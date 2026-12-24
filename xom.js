@@ -4,7 +4,8 @@ import * as M from './models.js';
 import { add, NS, tube, seg } from './stage.js';
 import { grove, human } from './nature.js';
 import { animeDome } from './anime.js';
-import { HOUSES, TREES, PALMS, POLES, HEAT, GOAL, YARD, POND, WIRE, wireY } from './paper.js';
+import { HOUSES, TREES, PALMS, POLES, HEAT as HEAT0, GOAL, YARD, POND, WIRE, wireY } from './paper.js';
+let HEAT = HEAT0; // chỉ những mái tôn đang nóng trong vòng này
 
 export const W3 = { value: new T.Vector3() }, SLOW = { value: new T.Vector3() }; // gió đang thổi và gió đã làm trễ một chút cho khói
 const keep = g => ((g.userData.keep = true), g), CUBE = keep(new T.BoxGeometry(1, 1, 1)), CYL = keep(new T.CylinderGeometry(1, 1, 1, 14)), BALL = keep(new T.SphereGeometry(1, 14, 10)), m = c => M.matte(c), ROOF = 8.9;
@@ -97,7 +98,7 @@ function heat() { // luồng khí nóng: dải sáng cuộn xoáy đi lên và l
   const o = add(new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: U, vertexShader: `attribute vec4 a;uniform float uT;uniform vec3 uW;varying float k;varying vec2 u;void main(){u=uv*2.-1.;float t=fract(uT*.11+a.w),an=a.w*40.+uT*1.7;vec3 p=vec3(a.x+cos(an)*a.z,3.6+t*14.,a.y+sin(an)*a.z);${lean}float r=uT*4.+a.w*9.;mat2 m=mat2(cos(r),sin(r),-sin(r),cos(r));vec3 q=position*smoothstep(0.,.08,t)*smoothstep(1.,.9,t);q*=clamp(length((viewMatrix*vec4(p,1.)).xyz)*.075,.35,2.6);q.xy=m*q.xy;q.yz=mat2(cos(r*.7),sin(r*.7),-sin(r*.7),cos(r*.7))*q.yz;k=fract(a.w*7.);gl_Position=projectionMatrix*viewMatrix*vec4(p+q,1.);}`, fragmentShader: 'varying float k;varying vec2 u;void main(){if(abs(u.y)>1.-u.x*u.x)discard;gl_FragColor=vec4(k<.4?vec3(.86,.40,.10):k<.7?vec3(.90,.66,.14):vec3(.42,.62,.14),1.);\n#include <colorspace_fragment>\n}' }))); o.frustumCulled = false;
 }
 
-export function hamlet() {
+export function hamlet() { HEAT = HEAT0.filter(h => h.w);
   const W = E.active, dome = add(new T.Mesh(new T.SphereGeometry(300, 40, 24), animeDome())); dome.renderOrder = -10; dome.frustumCulled = false; ground();
   const g = new T.Group(); houses(g); line(g, -5.2, -16.8, -5.2, -13, 2.2, 0, 4, 2); line(g, 5.6, -24.5, 5.6, -21, 2.2, 0, 4, 3); line(g, -8.6, -84.6, -13, -84.6, 2.2, 0, 4, 1); 
   for (const [x, z] of POLES) { cy(g, 0xb9b4aa, x, 3, z, 0.13, 6); b(g, 0x8a857c, x, WIRE + 0.05, z, 1.2, 0.1, 0.1); for (const e of [-0.45, 0.45]) cy(g, 0xffffff, x + e, WIRE + 0.16, z, 0.05, 0.14); }

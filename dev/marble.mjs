@@ -1,9 +1,17 @@
 // Kiểm tra vật lý bi và độ khó: node dev/marble.mjs
-import { ball, step, shoot, play, outs, think, rack, H } from '../marble.js';
+import { ball, step, shoot, play, outs, think, rack, playHole, thinkHole, can, H } from '../marble.js';
 const F = { hx: 7.5, hz: 4.5 }, near = (a, b, e) => Math.abs(a - b) <= e, T = [], ok = (n, v, x) => { T.push(v); console.log(v ? 'ĐẠT' : 'LỖI', n, x); };
 { const b = ball(-7, 0, 0.3), W = { hx: 99, hz: 99 }; shoot([b], b, 0, 5); while (step([b], W)); ok('búng 5 ô thì lăn 5 ô', near(b.x, -2, 0.06), (b.x + 7).toFixed(2)); }
 { const b = ball(0, 0, 0.3); shoot([b], b, 0.7, 12); let a = null; while (step([b], F, k => k === 'wall' && !a && (a = [b.vx, b.vz]))) if (a) break; ok('góc dội bằng góc tới', near(Math.abs(Math.atan2(b.vz, b.vx)), 0.7, 0.03), Math.abs(Math.atan2(b.vz, b.vx)).toFixed(3)); }
 { const a = ball(0, 0, 0.3), b = ball(2, 0, 0.3); shoot([a, b], a, 0, 10); let p0 = 0, p1 = 0; const W = { hx: 99, hz: 99 }; for (;;) { p0 = a.vx + b.vx; let h = 0; step([a, b], W, () => (h = 1)); if (h) { p1 = a.vx + b.vx; break; } } ok('va chạm giữ nguyên động lượng', near(p0, p1, 0.05), p0.toFixed(2) + ' -> ' + p1.toFixed(2)); }
 const pick = (B, ci, s) => { const g = think(B, ci, F, R, s); let r; do r = g.next(); while (!r.done); return r.value; }, R = 2.3; let w = [0, 0], turns = 0;
 for (let m = 0; m < 40; m++) { let B = [ball(-5.5, 0.9, 0.36), ball(5.5, -0.9, 0.36), ...rack(7)], who = m % 2, s = [0, 0], t = 0; while (Math.max(...s) < 4 && t < 60) { t++; const c = pick(B, who, who ? 0.45 : 0.8), r = play(B, who, c.dir, c.d, F, R); B = r.B; B.forEach(b => (b.vx = b.vz = b.ux = b.uz = 0)); s[who] += r.n; if (!r.n) who = 1 - who; } w[s[0] >= 4 ? 0 : 1]++; turns += t; }
-ok('trận đấu kết thúc gọn', turns / 40 < 14, `${(turns / 40).toFixed(1)} lượt mỗi trận, người chơi khá thắng ${w[0]}/40`); process.exit(T.every(Boolean) ? 0 : 1);
+ok('trận đấu kết thúc gọn', turns / 40 < 14, `${(turns / 40).toFixed(1)} lượt mỗi trận, người chơi khá thắng ${w[0]}/40`); 
+const W = { hx: 7.5, hz: 4.5, holes: [{ x: 0, z: 0, r: 0.5 }] };
+ok('búng vừa tầm thì bi rơi vào lỗ', playHole([ball(-5, 0, 0.42), ball(6, 3, 0.42)], 0, 0, 5.8, W, 0).sunk, ''); ok('búng quá mạnh thì vọt qua lỗ', !playHole([ball(-5, 0, 0.42), ball(6, 3, 0.42)], 0, 0, 9, W, 0).sunk, '');
+{ const c = can(0, 0), b = ball(-3, 0, 0.3); shoot([b, c], b, 0, 8); let h = 0; while (step([b, c], W0(), k => k === 'ball' && (h = 1))); ok('lon đứng yên, bi dội lại', h && Math.abs(c.x) < 0.001 && b.x < -0.8, b.x.toFixed(2)); } function W0() { return { hx: 7.5, hz: 4.5 }; }
+{ const b = ball(-5, 0, 0.3), S = { hx: 9, hz: 9, gz: 0.5 }; shoot([b], b, 0, 6); while (step([b], S)); ok('mặt đường dốc làm bi lệch', b.z > 0.4, b.z.toFixed(2)); }
+const last = g => { let r; do r = g.next(); while (!r.done); return r.value; };
+for (const [name, n, r, bi, s0, s1, gz] of [['một lỗ', 1, 0.52, 3, 0.55, 0.3, 0], ['ba lỗ', 3, 0.5, 2, 0.6, 0.5, 0], ['ba lỗ, dốc', 3, 0.44, 2, 0.6, 0.65, 0.35]]) { let win = 0, T0 = 0, G = 14; const F2 = { hx: 7.5, hz: 4.5, gz, holes: [[0, 0], [3, 1.9], [-1.8, -2.2]].slice(0, n).map(([x, z]) => ({ x, z, r })) };
+  for (let g = 0; g < G; g++) { const line = () => [ball(-6.3, 1.2, 0.42), ball(-6.3, -1.2, 0.42)]; let B = line(), k = [0, 0], P = [bi, bi], who = g % 2, t = 0; while (P[0] && P[1] && t < 120) { t++; const c = last(thinkHole(B, who, F2, k[who], who ? s1 : s0)); shoot(B, B[who], c.dir, c.d); let sunk = 0, kill = 0; while (step(B, F2, (q, v, a, b) => { if (q === 'hole' && a === B[who] && b === F2.holes[k[who]]) sunk = 1; if (q === 'ball' && a !== b && (a === B[who] || b === B[who])) kill = 1; })); if (k[who] >= n && kill) { P[1 - who]--; B = line(); k = [0, 0]; who = 1 - who; } else if (sunk) k[who]++; else who = 1 - who; } win += P[1] === 0; T0 += t; } console.log('   ', name, `${(T0 / G).toFixed(0)} lượt mỗi ván, người chơi thắng ${win}/${G}`); }
+process.exit(T.every(Boolean) ? 0 : 1);
