@@ -15,8 +15,8 @@ export function cockpit({ pads, inst, view, tilt = 0.12, map = true }) {
   // máy quay nhìn ngang, bám mượt; bánh xe chuột để phóng to thu nhỏ
   let zoom = 1, aim = null; on(document.getElementById('gl'), 'wheel', e => (zoom = Math.max(0.65, Math.min(1.6, zoom * (1 + e.deltaY * 0.001)))), { passive: true });
   E.fly = (c, w, h) => {
-    const v = view(w, h), k = 1 - Math.exp(-5 * E.dt), H = v.h * zoom, D = H / 2 / Math.tan((c.fov * Math.PI) / 360); if (!aim) aim = { x: v.x, y: v.y, D }; aim.x += (v.x - aim.x) * k; aim.y += (v.y - aim.y) * k; aim.D += (D - aim.D) * k; E.camD = aim.D;
-    const s = E.shake, q = E.time * 40; E.shake *= Math.exp(-4 * E.dt); c.aspect = w / h; c.near = aim.D * 0.3; c.far = aim.D + 90; c.position.set(aim.x + Math.sin(q) * s * 0.4, aim.y + aim.D * Math.sin(tilt) + Math.cos(q * 1.3) * s * 0.4, aim.D * Math.cos(tilt)); c.lookAt(aim.x, aim.y, 0);
+    const v = view(w, h), k = 1 - Math.exp(-5 * E.dt), H = v.h * zoom, D = H / 2 / Math.tan((c.fov * Math.PI) / 360); const a = v.tilt ?? tilt; if (!aim) aim = { x: v.x, y: v.y, D, a }; aim.a += (a - aim.a) * k; aim.x += (v.x - aim.x) * k; aim.y += (v.y - aim.y) * k; aim.D += (D - aim.D) * k; E.camD = aim.D;
+    const s = E.shake, q = E.time * 40; E.shake *= Math.exp(-4 * E.dt); c.aspect = w / h; c.near = aim.D * 0.3; c.far = aim.D + 90; c.position.set(aim.x + Math.sin(q) * s * 0.4, aim.y + aim.D * Math.sin(aim.a) + Math.cos(q * 1.3) * s * 0.4, aim.D * Math.cos(aim.a)); c.lookAt(aim.x, aim.y, 0);
     const br = !me.live && !panel.classList.contains('away'); c.setViewOffset(w, h, br && w > h ? Math.min(200, w * 0.17) : 0, br && w <= h ? h * 0.2 : w <= h ? h * 0.04 : 0, w, h); c.updateMatrixWorld();
   };
   me.say = (t, bad, s = 3.2) => { hint.textContent = t; hint.classList.toggle('bad', !!bad); me.sayT = s; };

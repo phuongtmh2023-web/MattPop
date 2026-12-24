@@ -51,7 +51,8 @@ export const pts = n => Array.from({ length: n }, () => new T.Vector3());
 
 
 // Khoảng cách tới mép bờ sông (dương là đất). JS dựng địa hình, GLSL vẽ bọt nước ven bờ
-const bankAt = (x, z) => Math.abs(x + 0.5 * Math.sin(z * 0.33) * Math.min(1, Math.abs(z) / 5)) - 7.35 - 0.35 * Math.sin(z * 0.9 + (x > 0 ? 2 : 0)) * Math.min(1, Math.abs(z) / 3), FOAM = 'smoothstep(-1.5,-.35,abs(p.x+.5*sin(p.y*.33)*min(1.,abs(p.y)/5.))-7.35)';
+let BK = 7.35; // nửa bề rộng sông
+const bankAt = (x, z) => Math.abs(x + 0.5 * Math.sin(z * 0.33) * Math.min(1, Math.abs(z) / 5)) - BK - Math.max(0, z) * 0.1 - 1.7 * sm(2.9, 1.7, Math.abs(z)) - 0.35 * Math.sin(z * 0.9 + (x > 0 ? 2 : 0)) * Math.min(1, Math.abs(z) / 3), FOAM = 'smoothstep(-1.5,-.35,abs(p.x+.5*sin(p.y*.33)*min(1.,abs(p.y)/5.))-max(p.y,0.)*.1-';
 export const RIV = -2.5;
 // Đất đá: cỏ ở chỗ bằng, đất và đá lớp ở chỗ dốc
 export function landMat() {
@@ -66,7 +67,8 @@ export function landMat() {
   };
   m.customProgramCacheKey = () => 'terrain2'; return m;
 }
-export function terrain() {
+export function terrain(half = 8) {
+  BK = half - 0.65;
   const g = new T.PlaneGeometry(96, 88, 210, 165).rotateX(-Math.PI / 2), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i) + 4, e = bankAt(x, z), road = sm(2, 4.5, Math.abs(z)), n = Math.sin(x * 1.9 + z * 0.7) * Math.cos(z * 1.7 - x * 0.6);
@@ -75,13 +77,13 @@ export function terrain() {
   g.computeVertexNormals();
   const m = landMat(); const o = add(new T.Mesh(g, m)); o.receiveShadow = o.castShadow = true;
   const h = (x, z) => { const e = bankAt(x, z), n = Math.sin(x * 1.9 + z * 0.7) * Math.cos(z * 1.7 - x * 0.6); return sm(2, 4.5, Math.abs(z)) * sm(0.6, 4, e) * (0.22 * n + 0.25) + sm(-9, -26, z) * sm(0, 6, e) * (1.6 + 1.5 * Math.sin(x * 0.27 + 1) + Math.sin(x * 0.11 + z * 0.2)); };
-  forest(h); sheet(26.4, 90, RIV, 2, waterMat(0x0b4a52, 0x2f9c92, 0.9, [0.08, 0.55], FOAM), 100, 160); E.waterY = RIV;
-  for (let i = 0; i < 26; i++) { const z = -16 + i * 0.95 + Math.sin(i * 7) * 0.4, s = i % 2 ? 1 : -1; if (Math.abs(z) < 1.8) continue; const r = add(M.rock(0.28 + 0.3 * Math.abs(Math.sin(i * 3.1)), i)); r.position.set(s * (6.75 + 0.25 * Math.sin(i * 5)) - 0.5 * Math.sin(z * 0.33), RIV + 0.02, z); }
+  forest(h); sheet(26.4, 90, RIV, 2, waterMat(0x0b4a52, 0x2f9c92, 0.9, [0.08, 0.55], FOAM + BK.toFixed(2) + ')'), 100, 160); E.waterY = RIV;
+  for (let i = 0; i < 26; i++) { const z = -16 + i * 0.95 + Math.sin(i * 7) * 0.4, s = i % 2 ? 1 : -1; if (Math.abs(z) < 1.8) continue; const r = add(M.rock(0.28 + 0.3 * Math.abs(Math.sin(i * 3.1)), i)); r.position.set(s * (BK - 0.6 + 0.25 * Math.sin(i * 5)) - 0.5 * Math.sin(z * 0.33), RIV + 0.02, z); }
   return h;
 }
 function forest(h) { // rừng cây gộp thành vài lệnh vẽ, ngả theo gió
   const list = [[], [], [], []]; let sd = 5; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 900 && list.flat().length < 190; i++) { const x = (rnd() - 0.5) * 60, z = 7.5 - rnd() * 36; if (bankAt(x, z) < 1.1 || Math.abs(z) < 2.6 || (z > 0 && Math.abs(x) < 9.6)) continue; list[i % 4].push([x, h(x, z), z, 0.75 + rnd() * 0.75, rnd() * 6]); }
+  for (let i = 0; i < 900 && list.flat().length < 190; i++) { const x = (rnd() - 0.5) * 60, z = 7.5 - rnd() * 36; if (bankAt(x, z) < 1.1 || Math.abs(z) < 2.6 || (z > 0 && Math.abs(x) < BK + 7.5)) continue; list[i % 4].push([x, h(x, z), z, 0.75 + rnd() * 0.75, rnd() * 6]); }
   grove(list.flat().map(([x, y, z, s, a]) => [x, y - 0.03, z, s * 1.12, a])); E.tickers.push((t, dt) => { breeze.value += (0.15 + gust.value * 1.1 - breeze.value) * Math.min(1, dt * 3); });
 }
 export const gust = { value: 0 };

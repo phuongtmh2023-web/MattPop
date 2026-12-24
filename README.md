@@ -7,7 +7,7 @@ Game toán học 3D chạy trên trình duyệt. Mỗi màn là một vấn đ�
 ## Ba map
 
 1. **Trên trời, phi công khinh khí cầu:** tự lái theo thời gian thực. W đốt lửa để lên, S xả khí để xuống, A và D bật quạt đẩy trái phải (điện thoại có nút). Quạt yếu hơn gió, nên vẫn phải chọn tầng gió và cộng vectơ. Gió giật từng cơn, mạnh dần theo vòng và theo độ cao; có vòng mưa làm vải ngấm nước, khí nguội nhanh. Ném dây neo (Pythagoras), thả kiện hàng có dù bị gió cuốn, đón khách, tránh mây dông. Vòng 2, 5, 7, 9, 11 phải tự chọn khách hoặc hàng: nhìn dáng ước lượng, cân người chưa chắc, tính tải còn chở được. Quạt A/D là phần thêm cho dễ chơi, khinh khí cầu thật không có.
-2. **Mặt đất, thợ xây cầu:** mua vật liệu, tự lái cần cẩu lắp nhịp cầu (con lắc, mô men), rồi tự lái xe tải qua cầu. Cân nặng xe, tốc độ, lực căng dây, gió giật quyết định cầu đứng hay sập.
+2. **Mặt đất, thợ xây cầu:** tự nối từng thanh (đường, gỗ, thép, cáp) thành cầu giàn trong số tiền cho sẵn, rồi tự lái xe tải qua. Mỗi thanh chịu kéo hoặc nén thật, đổi màu theo mức chịu lực và gãy khi quá sức. Có trụ giữa sông, tháp treo cáp, lối tàu chạy, đoàn xe và gió giật nâng mặt cầu.
 3. **Dưới biển, thợ trục vớt:** tự lái tàu ngầm: lấy nước vào để chìm, dùng khí nén đẩy nước ra để nổi. Định luật Archimedes, khí bị nén ở nước sâu, túi khí nở ra khi lên cao, dòng chảy, nước mặn.
 
 ## Chạy thử trên máy
@@ -21,7 +21,8 @@ Cần một máy chủ tĩnh vì game dùng ES module: `npx http-server .`, rồ
 - `stage.js`: địa hình, sông biển, rừng, gió, robot dùng chung cho ba map.
 - `drive.js`: buồng lái dùng chung (nút giữ, phím, máy quay).
 - `air.js`: hình gió, mây, mưa, lá bay, ống gió của map trời.
-- `sky.js`, `land.js`, `sea.js`: ba map. Mảng `LV` ở đầu mỗi tệp mô tả 12 vòng.
+- `sky.js`, `land.js`, `sea.js`: ba map. Mảng `LV` ở đầu mỗi tệp mô tả 12 vòng (map mặt đất để ở `levels.js`).
+- `truss.js`: vật lý cầu giàn, không dính tới đồ họa. `node dev/bridge.mjs` cho xe chạy thử bản vẽ mẫu của cả 12 vòng.
 - `models.js`: đồ chơi 3D và cảnh màn hình chính. `main.js`: giao diện, bản đồ vòng, xu, cửa hàng.
 - `guide.js`: bảng hướng dẫn có hình, tự mở lần đầu vào mỗi map, mở lại bằng nút dấu hỏi.
 - `load.js`: màn chọn khách, chọn hàng và bàn cân. `home.js`: cảnh màn hình chính.
